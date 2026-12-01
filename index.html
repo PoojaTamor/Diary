@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <title>VelvetPages — Royal 3D Bookcase & Notebook Library</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=Homemade+Apple&family=Indie+Flower&family=Kalam:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Pacifico&family=Patrick+Hand&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Sacramento&family=Satisfy&family=Shadows+Into+Light&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons CDN -->
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+    <!-- ==========================================
+         1. MAIN 3D WOODEN BOOKCASE VIEW
+         ========================================== -->
+    <div class="library-screen" id="libraryScreen">
+        <main class="bookcase-frame">
+            <!-- UPPER SHELF: PIN-LOCKED PERSONAL NOTEBOOKS -->
+            <div class="shelf-header-strip">
+                <h2> Diaries (<span id="totalNotebooksCount">0</span>)</h2>
+            </div>
+            <div class="shelf-row" id="notebooksShelf">
+                <p style="color:var(--accent-soft); font-size:13px; margin:auto 0;">Loading notebooks from shelf...</p>
+            </div>
+            <div class="shelf-plank"></div>
+
+            <!-- LOWER SHELF: DIRECT-OPEN VERCEL STORYBOOKS -->
+            <div class="shelf-header-strip">
+                <h2> Story Books (<span id="totalVercelBooksCount">0</span>)</h2>
+                <button class="btn-add-story" onclick="openAddStoryModal()">
+                    <i data-lucide="plus"></i> Add Book
+                </button>
+            </div>
+            <div class="shelf-row" id="vercelBooksShelf"></div>
+            <div class="shelf-plank"></div>
+        </main>
+
+        <button class="fab-create-notebook" onclick="openCreateModal()" title="Create Your Notebook">
+            <i data-lucide="plus"></i>
+            <span>Create Notebook</span>
+        </button>
+    </div>
+
+    <!-- ==========================================
+         2. VERCEL STORYBOOK DIRECT 3D WORKSPACE
+         ========================================== -->
+    <div class="vercel-book-workspace" id="vercelBookWorkspace">
+        <iframe id="vercelBookIframe" class="vercel-book-iframe" src="" allowfullscreen></iframe>
+
+        <div class="vercel-floating-controls">
+            <a id="vercelExternalLink" href="#" target="_blank" class="v-ctrl-btn" title="Open in New Tab">
+                <i data-lucide="external-link"></i>
+                <span>Full Tab</span>
+            </a>
+            <button class="v-ctrl-btn" onclick="closeVercelBookWorkspace()" style="background:linear-gradient(135deg, var(--accent-copper), var(--accent-rose)); border-color:#f7e6e0;">
+                <i data-lucide="log-out"></i>
+                <span>Exit Book</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         3. ADD VERCEL STORYBOOK MODAL
+         ========================================== -->
+    <div class="modal-overlay" id="addStoryModal">
+        <div class="modal-box" style="max-width: 420px;">
+            <h3><i data-lucide="book-plus"></i> Add Vercel Story Book</h3>
+            <p style="font-size:12px; color:#735c56; margin-bottom:14px;">Apne Vercel par deployed 3D book ka link aur title yahan add karein</p>
+
+            <div class="form-group">
+                <label>Book Title *</label>
+                <input type="text" id="storyTitle" class="form-control" placeholder="e.g., Hey Mister">
+            </div>
+
+            <div class="form-group">
+                <label>Author Name</label>
+                <input type="text" id="storyAuthor" class="form-control" placeholder="e.g., Pooja Tamor" value="Pooja Tamor">
+            </div>
+
+            <div class="form-group">
+                <label>Vercel Live URL *</label>
+                <input type="url" id="storyUrl" class="form-control" placeholder="https://hey-mr.vercel.app">
+            </div>
+
+            <div class="form-group">
+                <label>Spine Cover Color</label>
+                <select id="storyColor" class="form-control">
+                    <option value="linear-gradient(135deg, #4a1c17, #1f0a08)">Royal Maroon</option>
+                    <option value="linear-gradient(135deg, #1b4332, #081c15)">Emerald Forest</option>
+                    <option value="linear-gradient(135deg, #1d3557, #0b132b)">Midnight Sapphire</option>
+                    <option value="linear-gradient(135deg, #582f0e, #281304)">Vintage Leather</option>
+                    <option value="linear-gradient(135deg, #3c096c, #10002b)">Velvet Plum</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-custom" onclick="closeAddStoryModal()">Cancel</button>
+                <button class="btn-custom btn-custom-primary" id="saveStoryBtn" onclick="saveVercelStoryBook()">Add to Shelf</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         4. PIN UNLOCK MODAL (ONLY FOR NOTEBOOKS)
+         ========================================== -->
+    <div class="modal-overlay" id="pinModal">
+        <div class="modal-box" style="max-width: 360px; text-align: center;">
+            <div class="modal-icon-circle">
+                <i data-lucide="lock-keyhole"></i>
+            </div>
+            <div class="last-seen-pill" id="pinModalLastSeen">
+    <i data-lucide="history"></i>
+    <span id="lastSeenText">Last opened: Never</span>
+</div>
+            <h3 id="pinModalTitle" style="justify-content:center;">Locked Notebook</h3>
+            <p style="font-size: 10px; color: #735c56; margin-bottom: 15px; text-transform: capitalize;" id="pinModalAuthor"></p>
+
+            <div class="form-group">
+                <input type="password" id="unlockPinInput" class="form-control" style="text-align:center; font-size:20px; letter-spacing:6px;" maxlength="6" placeholder="••••">
+            </div>
+
+            <div class="modal-actions" style="justify-content: center;">
+                <button class="btn-custom" onclick="closePinModal()">Cancel</button>
+                <button class="btn-custom btn-custom-primary" onclick="verifyBookPin()">Unlock Diary</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         5. CREATE NEW NOTEBOOK MODAL
+         ========================================== -->
+    <div class="modal-overlay" id="createModal">
+        <div class="modal-box">
+            <h3><i data-lucide="notebook-pen"></i> Create Your Notebook</h3>
+            <p style="font-size:12px; color:#735c56; margin-bottom:14px;">Apni details aur custom cover design set karein</p>
+
+            <div class="row">
+                <div class="col-6">
+                    <div class="form-group">
+                        <label>Your Full Name *</label>
+                        <input type="text" id="regName" class="form-control" placeholder="e.g., Pooja Tamor">
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="form-group">
+                        <label>Phone Number *</label>
+                        <input type="tel" id="regPhone" class="form-control" placeholder="+91 9876543210">
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="form-group">
+                        <label>Notebook Cover Title</label>
+                        <input type="text" id="regTitle" class="form-control" placeholder="My Secret Moments">
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="form-group">
+                        <label>Diary PIN * (4-6 Digits)</label>
+                        <input type="password" id="regPin" class="form-control" maxlength="6" placeholder="e.g., 1234">
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="form-group">
+                        <label>Email ID *</label>
+                        <input type="email" id="regEmail" class="form-control" placeholder="example@gmail.com">
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Custom Front & Back Cover (Optional)</label>
+                <span class="size-hint"><i data-lucide="ruler"></i> Exact Cover Size: <b>460 × 650 px</b> (Portrait 1:1.42 ratio)</span>
+                <div class="cover-grid">
+                    <div class="upload-box">
+                        <strong style="font-size:12px;">Front Cover</strong>
+                        <input type="file" accept="image/*" onchange="processCoverImage(event, 'front')">
+                        <img id="previewRegFront" class="mini-preview">
+                    </div>
+                    <div class="upload-box">
+                        <strong style="font-size:12px;">Back Cover</strong>
+                        <input type="file" accept="image/*" onchange="processCoverImage(event, 'back')">
+                        <img id="previewRegBack" class="mini-preview">
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-custom" onclick="closeCreateModal()">Cancel</button>
+                <button class="btn-custom btn-custom-primary" id="createBtn" onclick="createNotebook()">Create & Open</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         6. 3D NOTEBOOK WORKSPACE
+         ========================================== -->
+    <div class="workspace-wrapper" id="workspaceWrapper">
+        <div class="top-bar" id="normalTopBar">
+            <input type="number" id="pageInput" placeholder="Page #" min="1">
+            <button class="top-btn" onclick="goToPage()">Go</button>
+        </div>
+
+        <div class="live-write-toolbar" id="liveWriteToolbar">
+            <select id="liveFontSelect" class="toolbar-select" onchange="updateLiveOnPageStyle()">
+                <option value="'Caveat', cursive">Casual Pen</option>
+                <option value="'Kalam', cursive">Neat Notebook</option>
+                <option value="'Patrick Hand', cursive">Clean Marker</option>
+                <option value="'Shadows Into Light', cursive">Light Sketch</option>
+                <option value="'Architects Daughter', cursive">Drafting Pen</option>
+                <option value="'Dancing Script', cursive">Romantic Cursive</option>
+                <option value="'Great Vibes', cursive">Royal Calligraphy</option>
+                <option value="'Sacramento', cursive">Delicate Flow</option>
+                <option value="'Satisfy', cursive">Smooth Brush</option>
+                <option value="'Pacifico', cursive">Bold Brush</option>
+                <option value="'Indie Flower', cursive">Cute Diary</option>
+                <option value="'Homemade Apple', cursive">Vintage Letter</option>
+                <option value="'Cormorant Garamond', serif">Royal Novel</option>
+                <option value="'Lora', serif">Classic Print</option>
+            </select>
+
+            <div style="display:flex; gap:6px; align-items:center;">
+             <label class="ink-picker-label" id="inkPickerWrapper" title="Choose Ink Color">
+    <input type="color" id="liveColorPicker" value="#222222" oninput="changeLiveInkColor(this.value)">
+</label>
+            </div>
+
+            <label class="toolbar-btn-icon" title="Add Photos (Max 4)">
+                <i data-lucide="image-plus"></i>
+                <!-- <span>Photos</span> -->
+                <input type="file" id="livePhotoInput" accept="image/*" multiple style="display:none;" onchange="processMomentImages(event)">
+            </label>
+
+            <button class="toolbar-btn-icon" onclick="cancelLiveWriting()">
+                <i data-lucide="x"></i>
+                <!-- <span>Cancel</span> -->
+            </button>
+
+            <button class="top-btn" id="liveSaveBtn" onclick="saveLiveMoment()">
+           <i data-lucide="check"></i>
+            </button>
+        </div>
+
+        <div class="book-stage">
+            <div class="book-content" id="flip-container"></div>
+        </div>
+
+        <div class="arc-backdrop" id="arcBackdrop" onclick="closeArcMenu()"></div>
+
+        <div class="arc-menu-container" id="arcMenuContainer">
+            <button class="arc-item item-change" id="arcChangeBtn" data-label="Change Cover" onclick="handleArcAction('cover')" title="Change Cover">
+                <i data-lucide="palette"></i>
+            </button>
+            <button class="arc-item item-add" id="arcAddBtn" data-label="Add Moment" onclick="handleArcAction('add')" title="Add Moment">
+                <i data-lucide="pen-line"></i>
+            </button>
+            <button class="arc-item item-exit" id="arcExitBtn" data-label="Exit Diary" onclick="handleArcAction('exit')" title="Exit to Bookcase">
+                <i data-lucide="log-out"></i>
+            </button>
+
+            <button class="arc-main-btn" id="arcMainBtn" onclick="toggleArcMenu()" title="Menu">
+                <i data-lucide="plus"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         7. CHANGE COVER MODAL
+         ========================================== -->
+    <div class="modal-overlay" id="coverModal">
+        <div class="modal-box">
+            <h3><i data-lucide="image"></i> Customize Diary Cover</h3>
+            <span class="size-hint"><i data-lucide="ruler"></i> Exact Cover Size: <b>460 × 650 px</b> (Portrait 1:1.42 ratio)</span>
+
+            <div class="form-group" style="margin-top:10px;">
+                <label>Diary Cover Title</label>
+                <input type="text" id="editCoverTitle" class="form-control">
+            </div>
+
+            <div class="cover-grid">
+                <div class="upload-box">
+                    <strong style="font-size:12px;">New Front Cover</strong>
+                    <input type="file" accept="image/*" onchange="processCoverImage(event, 'editFront')">
+                    <img id="previewEditFront" class="mini-preview">
+                </div>
+                <div class="upload-box">
+                    <strong style="font-size:12px;">New Back Cover</strong>
+                    <input type="file" accept="image/*" onchange="processCoverImage(event, 'editBack')">
+                    <img id="previewEditBack" class="mini-preview">
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-custom" onclick="closeCoverModal()">Cancel</button>
+                <button class="btn-custom btn-custom-primary" id="saveCoverBtn" onclick="updateDiaryCover()">Update Cover</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+</body>
+</html>
+
+<script src="https://unpkg.com/lucide@latest"></script>
+
+<!-- 2. Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<!-- 3. Aapki JS file sabse last mein -->
+<script src="custome.js"></script>
