@@ -231,10 +231,10 @@
              <label class="ink-picker-label" id="inkPickerWrapper" title="Choose Ink Color">
     <input type="color" id="liveColorPicker" value="#222222" oninput="changeLiveInkColor(this.value)">
 </label>
-<label class="highlighter-picker-label" id="highlighterWrapper" title="Highlight Selected Word" onmousedown="event.preventDefault()">
-        <i data-lucide="highlighter"></i>
-        <input type="color" id="liveHighlightPicker" value="#fff176" oninput="applyTextHighlight(this.value)" onclick="applyTextHighlight(this.value)">
-    </label>
+<label class="highlighter-picker-label" id="highlighterWrapper" title="Bold & Color Selected Word" onmousedown="saveCursorPosition(); event.preventDefault();" ontouchstart="saveCursorPosition();">
+    <i data-lucide="highlighter"></i>
+    <input type="color" id="liveHighlightPicker" value="#e63946" oninput="applyTextHighlight(this.value)" onchange="applyTextHighlight(this.value)">
+</label>
             </div>
 
             <label class="toolbar-btn-icon" title="Add Photos (Max 4)">
