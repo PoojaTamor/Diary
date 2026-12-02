@@ -1,285 +1,275 @@
+const firebaseConfig = {
+    apiKey: "AIzaSyDChpH4MY9-4rkVNtEtJPmQWiq-QXVPZEE",
+    authDomain: "your-notebook-28685.firebaseapp.com",
+    projectId: "your-notebook-28685",
+    storageBucket: "your-notebook-28685.firebasestorage.app",
+    messagingSenderId: "823859388976",
+    appId: "1:823859388976:web:1ee0ce50a483583a09c3f5",
+    measurementId: "G-CBTQF5E49H"
+};
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyDChpH4MY9-4rkVNtEtJPmQWiq-QXVPZEE",
-            authDomain: "your-notebook-28685.firebaseapp.com",
-            projectId: "your-notebook-28685",
-            storageBucket: "your-notebook-28685.firebasestorage.app",
-            messagingSenderId: "823859388976",
-            appId: "1:823859388976:web:1ee0ce50a483583a09c3f5",
-            measurementId: "G-CBTQF5E49H"
-        };
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
 
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.firestore();
+const defaultVercelBooks = [
+    {
+        id: "vb-hey-mr",
+        title: "Hey Mister",
+        author: "Pooja Tamor",
+        color: "linear-gradient(135deg, #4a1c17, #1f0a08)",
+        height: 216,
+        vercelUrl: "https://hey-mr.vercel.app"
+    },
+    {
+        id: "vb-3d-story-3",
+        title: "3D Story Book",
+        author: "Pooja Tamor",
+        color: "linear-gradient(135deg, #1d3557, #0b132b)",
+        height: 222,
+        vercelUrl: "https://3d-story-book3.vercel.app"
+    }
+];
 
-        const defaultVercelBooks = [
-            {
-                id: "vb-hey-mr",
-                title: "Hey Mister",
-                author: "Pooja Tamor",
-                color: "linear-gradient(135deg, #4a1c17, #1f0a08)",
-                height: 216,
-                vercelUrl: "https://hey-mr.vercel.app"
-            },
-            {
-                id: "vb-3d-story-3",
-                title: "3D Story Book",
-                author: "Pooja Tamor",
-                color: "linear-gradient(135deg, #1d3557, #0b132b)",
-                height: 222,
-                vercelUrl: "https://3d-story-book3.vercel.app"
-            }
-        ];
+let vercelBooks = [...defaultVercelBooks];
 
-        let vercelBooks = [...defaultVercelBooks];
+const spineColors = [
+    "linear-gradient(135deg, #472721, #1c0f0c)",
+    "linear-gradient(135deg, #6e2d23, #2c120e)",
+    "linear-gradient(135deg, #3b231e, #170d0b)",
+    "linear-gradient(135deg, #7a3b2e, #331610)",
+    "linear-gradient(135deg, #522922, #210f0c)"
+];
 
-        const spineColors = [
-            "linear-gradient(135deg, #472721, #1c0f0c)",
-            "linear-gradient(135deg, #6e2d23, #2c120e)",
-            "linear-gradient(135deg, #3b231e, #170d0b)",
-            "linear-gradient(135deg, #7a3b2e, #331610)",
-            "linear-gradient(135deg, #522922, #210f0c)"
-        ];
+let allNotebooks = [];
+let selectedBookToUnlock = null;
+let activePulledElement = null;
+let currentUser = null;
+let isReadOnlyViewer = false;
+let diaryEntries = [];
+let currentFlipped = 0;
+let timeouts = [];
+let unsubscribeMoments = null;
 
-        let allNotebooks = [];
-        let selectedBookToUnlock = null;
-        let activePulledElement = null;
-        let currentUser = null;
-        let isReadOnlyViewer = false;
-        let diaryEntries = [];
-        let currentFlipped = 0;
-        let timeouts = [];
-        let unsubscribeMoments = null;
+let regFrontImg = "", regBackImg = "";
+let editFrontImg = "", editBackImg = "";
+let momentPhotosBase64 = [];
+let selectedInk = "#222222";
+let isLiveWritingMode = false;
+let savedEditorRange = null;
 
-        let regFrontImg = "", regBackImg = "";
-        let editFrontImg = "", editBackImg = "";
-        let momentPhotosBase64 = [];
-        let selectedInk = "#222222";
-        let isLiveWritingMode = false;
+lucide.createIcons();
+renderVercelBooksShelf();
 
+db.collection("notebooks").orderBy("createdAt", "desc").onSnapshot((snapshot) => {
+    allNotebooks = [];
+    snapshot.forEach((doc) => {
+        allNotebooks.push({ id: doc.id, ...doc.data() });
+    });
+    renderNotebooksShelf();
+});
+
+db.collection("storybooks").orderBy("createdAt", "asc").onSnapshot((snapshot) => {
+    const extraBooks = [];
+    snapshot.forEach((doc) => {
+        extraBooks.push({ id: doc.id, ...doc.data() });
+    });
+    vercelBooks = [...defaultVercelBooks, ...extraBooks];
+    renderVercelBooksShelf();
+});
+
+window.onload = async () => {
+    lucide.createIcons();
+    const urlParams = new URLSearchParams(window.location.search);
+    const sharedEmail = urlParams.get('diary');
+
+    if (sharedEmail) {
+        const doc = await db.collection("notebooks").doc(sharedEmail.toLowerCase()).get();
+        if (doc.exists) {
+            currentUser = doc.data();
+            isReadOnlyViewer = true;
+            openDiaryWorkspace();
+        } else {
+            alert("This diary link is invalid or may have expired.");
+        }
+    }
+};
+
+// --- RENDER UPPER SHELF (PERSONAL NOTEBOOKS) ---
+function renderNotebooksShelf() {
+    const shelf = document.getElementById('notebooksShelf');
+    document.getElementById('totalNotebooksCount').innerText = allNotebooks.length;
+    shelf.innerHTML = '';
+
+    if (allNotebooks.length === 0) {
+        shelf.innerHTML = `<p style="color:var(--accent-soft); font-size:13px; margin:auto 0;">No diaries created yet. Use the <b>'+'</b> button in the bottom corner to add one.</p>`;
+        return;
+    }
+
+    allNotebooks.forEach((book, idx) => {
+        const item = document.createElement('div');
+        item.className = 'shelf-book-item';
+        const heights = [208, 218, 212, 222, 205];
+        item.style.height = `${heights[idx % heights.length]}px`;
+
+        if (book.frontCover) {
+            item.style.backgroundImage = `url('${book.frontCover}')`;
+        } else {
+            item.style.background = spineColors[idx % spineColors.length];
+        }
+
+        item.setAttribute('title', `${book.title} (By ${book.name}) — Locked`);
+        item.innerHTML = `
+            <div class="book-pages-top"></div>
+            ${book.frontCover ? '<div class="spine-overlay-tint"></div>' : ''}
+            <span class="spine-title">${book.title}</span>
+        `;
+
+        item.onclick = () => pullNotebookAndPromptPin(book, item);
+        shelf.appendChild(item);
+    });
+
+    lucide.createIcons();
+}
+
+function pullNotebookAndPromptPin(book, element) {
+    if (activePulledElement) return;
+    activePulledElement = element;
+    element.classList.add('pulling-out');
+
+    setTimeout(() => {
+        promptBookPin(book);
+        element.classList.remove('pulling-out');
+        activePulledElement = null;
+    }, 520);
+}
+
+// --- RENDER LOWER SHELF (VERCEL STORYBOOKS) ---
+function renderVercelBooksShelf() {
+    const shelf = document.getElementById('vercelBooksShelf');
+    document.getElementById('totalVercelBooksCount').innerText = vercelBooks.length;
+    shelf.innerHTML = '';
+
+    const heights = [216, 222, 210, 218, 206];
+
+    vercelBooks.forEach((vBook, idx) => {
+        const item = document.createElement('div');
+        item.className = 'shelf-book-item';
+        item.style.background = vBook.color || spineColors[idx % spineColors.length];
+        item.style.height = `${vBook.height || heights[idx % heights.length]}px`;
+        item.setAttribute('title', `${vBook.title} — Tap to read`);
+
+        item.innerHTML = `
+            <div class="book-pages-top"></div>
+            <span class="spine-title">${vBook.title}</span>
+            <span class="spine-open-badge" title="Read Story Book"><i data-lucide="book-open"></i></span>
+        `;
+
+        item.onclick = () => pullAndOpenVercelBook(vBook, item);
+        shelf.appendChild(item);
+    });
+
+    lucide.createIcons();
+}
+
+function pullAndOpenVercelBook(vBook, element) {
+    if (activePulledElement) return;
+    activePulledElement = element;
+    element.classList.add('pulling-out');
+
+    const iframe = document.getElementById('vercelBookIframe');
+    const extLink = document.getElementById('vercelExternalLink');
+    
+    iframe.src = vBook.vercelUrl;
+    extLink.href = vBook.vercelUrl;
+
+    setTimeout(() => {
+        document.getElementById('libraryScreen').classList.add('hidden');
+        document.getElementById('vercelBookWorkspace').classList.add('active');
+        element.classList.remove('pulling-out');
+        activePulledElement = null;
         lucide.createIcons();
-        renderVercelBooksShelf();
+    }, 600);
+}
 
-        db.collection("notebooks").orderBy("createdAt", "desc").onSnapshot((snapshot) => {
-            allNotebooks = [];
-            snapshot.forEach((doc) => {
-                allNotebooks.push({ id: doc.id, ...doc.data() });
-            });
-            renderNotebooksShelf();
+function closeVercelBookWorkspace() {
+    document.getElementById('vercelBookWorkspace').classList.remove('active');
+    document.getElementById('libraryScreen').classList.remove('hidden');
+    document.getElementById('vercelBookIframe').src = "";
+}
+
+// --- ADD NEW VERCEL STORYBOOK MODAL ---
+function openAddStoryModal() {
+    document.getElementById('addStoryModal').classList.add('active');
+}
+
+function closeAddStoryModal() {
+    document.getElementById('addStoryModal').classList.remove('active');
+}
+
+async function saveVercelStoryBook() {
+    const title = document.getElementById('storyTitle').value.trim();
+    const author = document.getElementById('storyAuthor').value.trim() || "Pooja Tamor";
+    let url = document.getElementById('storyUrl').value.trim();
+    const color = document.getElementById('storyColor').value;
+
+    if (!title || !url) {
+        alert("Please enter both Book Title and Vercel URL!");
+        return;
+    }
+
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+    }
+
+    const btn = document.getElementById('saveStoryBtn');
+    btn.innerText = "Adding...";
+    btn.disabled = true;
+
+    try {
+        await db.collection("storybooks").add({
+            title,
+            author,
+            vercelUrl: url,
+            color,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        document.getElementById('storyTitle').value = '';
+        document.getElementById('storyUrl').value = '';
+        closeAddStoryModal();
+    } catch (err) {
+        alert("Error adding book: " + err.message);
+    } finally {
+        btn.innerText = "Add to Shelf";
+        btn.disabled = false;
+    }
+}
 
-        db.collection("storybooks").orderBy("createdAt", "asc").onSnapshot((snapshot) => {
-            const extraBooks = [];
-            snapshot.forEach((doc) => {
-                extraBooks.push({ id: doc.id, ...doc.data() });
-            });
-            vercelBooks = [...defaultVercelBooks, ...extraBooks];
-            renderVercelBooksShelf();
-        });
+// --- HALF-MOON ARC MENU CONTROLS ---
+function toggleArcMenu() {
+    const menu = document.getElementById('arcMenuContainer');
+    const backdrop = document.getElementById('arcBackdrop');
+    const isOpen = menu.classList.toggle('open');
+    backdrop.classList.toggle('open', isOpen);
+}
 
-        window.onload = async () => {
-            lucide.createIcons();
-            const urlParams = new URLSearchParams(window.location.search);
-            const sharedEmail = urlParams.get('diary');
+function closeArcMenu() {
+    document.getElementById('arcMenuContainer').classList.remove('open');
+    document.getElementById('arcBackdrop').classList.remove('open');
+}
 
-            if (sharedEmail) {
-                const doc = await db.collection("notebooks").doc(sharedEmail.toLowerCase()).get();
-                if (doc.exists) {
-                    currentUser = doc.data();
-                    isReadOnlyViewer = true;
-                    openDiaryWorkspace();
-                } else {
-                    alert("This diary link is invalid or may have expired.");
-                }
-            }
-        };
+function handleArcAction(action) {
+    closeArcMenu();
+    if (action === 'cover') openCoverModal();
+    else if (action === 'add') startLiveOnPageWriting();
+    else if (action === 'exit') backToLibrary();
+}
 
-        // --- RENDER UPPER SHELF (PERSONAL NOTEBOOKS) ---
-        function renderNotebooksShelf() {
-            const shelf = document.getElementById('notebooksShelf');
-            document.getElementById('totalNotebooksCount').innerText = allNotebooks.length;
-            shelf.innerHTML = '';
-
-            if (allNotebooks.length === 0) {
-                shelf.innerHTML = `<p style="color:var(--accent-soft); font-size:13px; margin:auto 0;">No diaries created yet. Use the <b>'+'</b> button in the bottom corner to add one.</p>`;
-                return;
-            }
-
-            allNotebooks.forEach((book, idx) => {
-                const item = document.createElement('div');
-                item.className = 'shelf-book-item';
-                const heights = [208, 218, 212, 222, 205];
-                item.style.height = `${heights[idx % heights.length]}px`;
-
-                if (book.frontCover) {
-                    item.style.backgroundImage = `url('${book.frontCover}')`;
-                } else {
-                    item.style.background = spineColors[idx % spineColors.length];
-                }
-
-                item.setAttribute('title', `${book.title} (By ${book.name}) — Locked`);
-                item.innerHTML = `
-                    <div class="book-pages-top"></div>
-                    ${book.frontCover ? '<div class="spine-overlay-tint"></div>' : ''}
-                    <span class="spine-title">${book.title}</span>
-                    <span class="spine-lock-badge" title="PIN Protected"><i data-lucide="lock"></i></span>
-                `;
-
-                item.onclick = () => pullNotebookAndPromptPin(book, item);
-                shelf.appendChild(item);
-            });
-
-            lucide.createIcons();
-        }
-
-        function pullNotebookAndPromptPin(book, element) {
-            if (activePulledElement) return;
-            activePulledElement = element;
-            element.classList.add('pulling-out');
-
-            setTimeout(() => {
-                promptBookPin(book);
-                element.classList.remove('pulling-out');
-                activePulledElement = null;
-            }, 520);
-        }
-
-        // --- RENDER LOWER SHELF (VERCEL STORYBOOKS) ---
-        function renderVercelBooksShelf() {
-            const shelf = document.getElementById('vercelBooksShelf');
-            document.getElementById('totalVercelBooksCount').innerText = vercelBooks.length;
-            shelf.innerHTML = '';
-
-            const heights = [216, 222, 210, 218, 206];
-
-            vercelBooks.forEach((vBook, idx) => {
-                const item = document.createElement('div');
-                item.className = 'shelf-book-item';
-                item.style.background = vBook.color || spineColors[idx % spineColors.length];
-                item.style.height = `${vBook.height || heights[idx % heights.length]}px`;
-                item.setAttribute('title', `${vBook.title} — Tap to read`);
-
-                item.innerHTML = `
-                    <div class="book-pages-top"></div>
-                    <span class="spine-title">${vBook.title}</span>
-                    <span class="spine-open-badge" title="Read Story Book"><i data-lucide="book-open"></i></span>
-                `;
-
-                item.onclick = () => pullAndOpenVercelBook(vBook, item);
-                shelf.appendChild(item);
-            });
-
-            lucide.createIcons();
-        }
-
-        function pullAndOpenVercelBook(vBook, element) {
-            if (activePulledElement) return;
-            activePulledElement = element;
-            element.classList.add('pulling-out');
-
-            const iframe = document.getElementById('vercelBookIframe');
-            const extLink = document.getElementById('vercelExternalLink');
-            
-            iframe.src = vBook.vercelUrl;
-            extLink.href = vBook.vercelUrl;
-
-            setTimeout(() => {
-                document.getElementById('libraryScreen').classList.add('hidden');
-                document.getElementById('vercelBookWorkspace').classList.add('active');
-                element.classList.remove('pulling-out');
-                activePulledElement = null;
-                lucide.createIcons();
-            }, 600);
-        }
-
-        function closeVercelBookWorkspace() {
-            document.getElementById('vercelBookWorkspace').classList.remove('active');
-            document.getElementById('libraryScreen').classList.remove('hidden');
-            document.getElementById('vercelBookIframe').src = "";
-        }
-
-        // --- ADD NEW VERCEL STORYBOOK MODAL ---
-        function openAddStoryModal() {
-            document.getElementById('addStoryModal').classList.add('active');
-        }
-
-        function closeAddStoryModal() {
-            document.getElementById('addStoryModal').classList.remove('active');
-        }
-
-        async function saveVercelStoryBook() {
-            const title = document.getElementById('storyTitle').value.trim();
-            const author = document.getElementById('storyAuthor').value.trim() || "Pooja Tamor";
-            let url = document.getElementById('storyUrl').value.trim();
-            const color = document.getElementById('storyColor').value;
-
-            if (!title || !url) {
-                alert("Please enter both Book Title and Vercel URL!");
-                return;
-            }
-
-            if (!url.startsWith('http://') && !url.startsWith('https://')) {
-                url = 'https://' + url;
-            }
-
-            const btn = document.getElementById('saveStoryBtn');
-            btn.innerText = "Adding...";
-            btn.disabled = true;
-
-            try {
-                await db.collection("storybooks").add({
-                    title,
-                    author,
-                    vercelUrl: url,
-                    color,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
-                document.getElementById('storyTitle').value = '';
-                document.getElementById('storyUrl').value = '';
-                closeAddStoryModal();
-            } catch (err) {
-                alert("Error adding book: " + err.message);
-            } finally {
-                btn.innerText = "Add to Shelf";
-                btn.disabled = false;
-            }
-        }
-
-        // --- HALF-MOON ARC MENU CONTROLS ---
-        function toggleArcMenu() {
-            const menu = document.getElementById('arcMenuContainer');
-            const backdrop = document.getElementById('arcBackdrop');
-            const isOpen = menu.classList.toggle('open');
-            backdrop.classList.toggle('open', isOpen);
-        }
-
-        function closeArcMenu() {
-            document.getElementById('arcMenuContainer').classList.remove('open');
-            document.getElementById('arcBackdrop').classList.remove('open');
-        }
-
-        function handleArcAction(action) {
-            closeArcMenu();
-            if (action === 'cover') openCoverModal();
-            else if (action === 'add') startLiveOnPageWriting();
-            else if (action === 'exit') backToLibrary();
-        }
-
-        // --- PIN UNLOCK ---
-        // function promptBookPin(book) {
-        //     selectedBookToUnlock = book;
-        //     document.getElementById('pinModalTitle').innerText = book.title;
-        //     document.getElementById('pinModalAuthor').innerText = `Created by ${book.name} • Enter PIN to open`;
-        //     document.getElementById('unlockPinInput').value = '';
-        //     document.getElementById('pinModal').classList.add('active');
-        //     setTimeout(() => document.getElementById('unlockPinInput').focus(), 100);
-        // }
-        function promptBookPin(book) {
+// --- PIN UNLOCK ---
+function promptBookPin(book) {
     selectedBookToUnlock = book;
     document.getElementById('pinModalTitle').innerText = book.title;
     document.getElementById('pinModalAuthor').innerText = `${book.name} enter PIN `;
     
-    // Last open seen show karna
     const lastSeenEl = document.getElementById('lastSeenText');
     lastSeenEl.innerText = book.lastOpened 
         ? `Last opened: ${book.lastOpened}` 
@@ -291,25 +281,11 @@
     setTimeout(() => document.getElementById('unlockPinInput').focus(), 100);
 }
 
-        function closePinModal() {
-            document.getElementById('pinModal').classList.remove('active');
-            selectedBookToUnlock = null;
-        }
+function closePinModal() {
+    document.getElementById('pinModal').classList.remove('active');
+    selectedBookToUnlock = null;
+}
 
-        // function verifyBookPin() {
-        //     const enteredPin = document.getElementById('unlockPinInput').value.trim();
-        //     if (!selectedBookToUnlock) return;
-
-        //     if (enteredPin === selectedBookToUnlock.pin) {
-        //         currentUser = selectedBookToUnlock;
-        //         isReadOnlyViewer = false;
-        //         closePinModal();
-        //         openDiaryWorkspace();
-        //     } else {
-        //         alert("Galat PIN! Sahi PIN dalein.");
-        //         document.getElementById('unlockPinInput').value = '';
-        //     }
-        // }
 async function verifyBookPin() {
     const enteredPin = document.getElementById('unlockPinInput').value.trim();
     if (!selectedBookToUnlock) return;
@@ -320,7 +296,6 @@ async function verifyBookPin() {
         const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
         const lastOpenedStr = `${dateStr} • ${timeStr}`;
 
-        // Firestore mein lastOpened save karna
         try {
             await db.collection("notebooks").doc(selectedBookToUnlock.email).update({
                 lastOpened: lastOpenedStr
@@ -335,456 +310,484 @@ async function verifyBookPin() {
         closePinModal();
         openDiaryWorkspace();
     } else {
-      alert("Incorrect PIN! Please enter the correct PIN.");
+        alert("Incorrect PIN! Please enter the correct PIN.");
         document.getElementById('unlockPinInput').value = '';
     }
 }
-        document.getElementById('unlockPinInput').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') verifyBookPin();
+
+document.getElementById('unlockPinInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') verifyBookPin();
+});
+
+// --- CREATE NOTEBOOK ---
+function openCreateModal() { document.getElementById('createModal').classList.add('active'); }
+function closeCreateModal() { document.getElementById('createModal').classList.remove('active'); }
+
+function processCoverImage(event, target) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 460;
+            canvas.height = 650;
+            canvas.getContext('2d').drawImage(img, 0, 0, 460, 650);
+
+            const compressed = canvas.toDataURL('image/jpeg', 0.72);
+            if (target === 'front') { regFrontImg = compressed; showMiniPreview('previewRegFront', compressed); }
+            else if (target === 'back') { regBackImg = compressed; showMiniPreview('previewRegBack', compressed); }
+            else if (target === 'editFront') { editFrontImg = compressed; showMiniPreview('previewEditFront', compressed); }
+            else if (target === 'editBack') { editBackImg = compressed; showMiniPreview('previewEditBack', compressed); }
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function showMiniPreview(id, src) {
+    const el = document.getElementById(id);
+    el.src = src;
+    el.style.display = 'block';
+}
+
+async function createNotebook() {
+    const name = document.getElementById('regName').value.trim();
+    const email = document.getElementById('regEmail').value.trim().toLowerCase();
+    const phone = document.getElementById('regPhone').value.trim();
+    const title = document.getElementById('regTitle').value.trim() || `${name}'s Diary`;
+    const pin = document.getElementById('regPin').value.trim();
+
+    if (!name || !email || !phone || !pin) {
+        alert("Kripya Name, Email, Phone Number aur Secret PIN zaroor bharein!");
+        return;
+    }
+
+    const btn = document.getElementById('createBtn');
+    btn.innerText = "Creating...";
+    btn.disabled = true;
+
+    try {
+        const docRef = db.collection("notebooks").doc(email);
+        const existing = await docRef.get();
+        if (existing.exists) {
+            alert("A notebook linked to this email is already on your shelf!");
+            btn.innerText = "Create & Open";
+            btn.disabled = false;
+            return;
+        }
+
+        const userData = {
+            name, email, phone, title, pin,
+            frontCover: regFrontImg,
+            backCover: regBackImg,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        await docRef.set(userData);
+        currentUser = userData;
+        isReadOnlyViewer = false;
+        closeCreateModal();
+        openDiaryWorkspace();
+    } catch (err) {
+        alert("Error: " + err.message);
+    } finally {
+        btn.innerText = "Create & Open";
+        btn.disabled = false;
+    }
+}
+
+// --- OPEN 3D WORKSPACE ---
+function openDiaryWorkspace() {
+    document.getElementById('libraryScreen').classList.add('hidden');
+    document.getElementById('workspaceWrapper').classList.add('active');
+    closeArcMenu();
+
+    const arcMenu = document.getElementById('arcMenuContainer');
+    const arcAddBtn = document.getElementById('arcAddBtn');
+    const arcChangeBtn = document.getElementById('arcChangeBtn');
+
+    if (isReadOnlyViewer) {
+        arcAddBtn.style.display = 'none';
+        arcChangeBtn.style.display = 'none';
+        arcMenu.classList.add('read-only');
+    } else {
+        arcAddBtn.style.display = 'flex';
+        arcChangeBtn.style.display = 'flex';
+        arcMenu.classList.remove('read-only');
+    }
+
+    if (unsubscribeMoments) unsubscribeMoments();
+
+    unsubscribeMoments = db.collection("notebooks").doc(currentUser.email).collection("moments")
+        .orderBy("createdAt", "asc")
+        .onSnapshot((snapshot) => {
+            diaryEntries = [];
+            snapshot.forEach((doc) => diaryEntries.push(doc.data()));
+            if (!isLiveWritingMode) {
+                renderBook();
+            }
         });
+}
 
-        // --- CREATE NOTEBOOK ---
-        function openCreateModal() { document.getElementById('createModal').classList.add('active'); }
-        function closeCreateModal() { document.getElementById('createModal').classList.remove('active'); }
+function backToLibrary() {
+    cancelLiveWriting();
+    closeArcMenu();
+    if (unsubscribeMoments) unsubscribeMoments();
+    currentUser = null;
+    isReadOnlyViewer = false;
+    if (window.location.search) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    document.getElementById('workspaceWrapper').classList.remove('active');
+    document.getElementById('libraryScreen').classList.remove('hidden');
+}
 
-        function processCoverImage(event, target) {
-            const file = event.target.files[0];
-            if (!file) return;
+// --- RENDER 3D BOOK ---
+function renderBook() {
+    const container = document.getElementById('flip-container');
+    container.innerHTML = '';
+    currentFlipped = 0;
+    timeouts = [];
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const img = new Image();
-                img.onload = function() {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = 460;
-                    canvas.height = 650;
-                    canvas.getContext('2d').drawImage(img, 0, 0, 460, 650);
+    const frontStyle = currentUser.frontCover 
+        ? `background-image: url('${currentUser.frontCover}');` 
+        : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
 
-                    const compressed = canvas.toDataURL('image/jpeg', 0.72);
-                    if (target === 'front') { regFrontImg = compressed; showMiniPreview('previewRegFront', compressed); }
-                    else if (target === 'back') { regBackImg = compressed; showMiniPreview('previewRegBack', compressed); }
-                    else if (target === 'editFront') { editFrontImg = compressed; showMiniPreview('previewEditFront', compressed); }
-                    else if (target === 'editBack') { editBackImg = compressed; showMiniPreview('previewEditBack', compressed); }
-                };
-                img.src = e.target.result;
-            };
-            reader.readAsDataURL(file);
-        }
+    const backStyle = currentUser.backCover 
+        ? `background-image: url('${currentUser.backCover}');` 
+        : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
 
-        function showMiniPreview(id, src) {
-            const el = document.getElementById(id);
-            el.src = src;
-            el.style.display = 'block';
-        }
+    const frontLeaf = document.createElement('div');
+    frontLeaf.className = 'book';
+    frontLeaf.innerHTML = `
+        <div class="face-front cover-front" style="${frontStyle}">
+            <div class="cover-overlay-box">
+                <div class="cover-title">${currentUser.title}</div>
+                <div class="cover-author">By ${currentUser.name}</div>
+            </div>
+        </div>
+        <div class="face-back" style="justify-content:center; align-items:center; text-align:center;">
+            <p style="font-style:italic; color:#735c56;" class="blogstext">"This notebook belongs to ${currentUser.name}"</p>
+        </div>
+    `;
+    container.appendChild(frontLeaf);
 
-        async function createNotebook() {
-            const name = document.getElementById('regName').value.trim();
-            const email = document.getElementById('regEmail').value.trim().toLowerCase();
-            const phone = document.getElementById('regPhone').value.trim();
-            const title = document.getElementById('regTitle').value.trim() || `${name}'s Diary`;
-            const pin = document.getElementById('regPin').value.trim();
-
-            if (!name || !email || !phone || !pin) {
-                alert("Kripya Name, Email, Phone Number aur Secret PIN zaroor bharein!");
-                return;
-            }
-
-            const btn = document.getElementById('createBtn');
-            btn.innerText = "Creating...";
-            btn.disabled = true;
-
-            try {
-                const docRef = db.collection("notebooks").doc(email);
-                const existing = await docRef.get();
-                if (existing.exists) {
-                    alert("A notebook linked to this email is already on your shelf!");
-                    btn.innerText = "Create & Open";
-                    btn.disabled = false;
-                    return;
-                }
-
-                const userData = {
-                    name, email, phone, title, pin,
-                    frontCover: regFrontImg,
-                    backCover: regBackImg,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                };
-
-                await docRef.set(userData);
-                currentUser = userData;
-                isReadOnlyViewer = false;
-                closeCreateModal();
-                openDiaryWorkspace();
-            } catch (err) {
-                alert("Error: " + err.message);
-            } finally {
-                btn.innerText = "Create & Open";
-                btn.disabled = false;
-            }
-        }
-
-        // --- OPEN 3D WORKSPACE ---
-        function openDiaryWorkspace() {
-            document.getElementById('libraryScreen').classList.add('hidden');
-            document.getElementById('workspaceWrapper').classList.add('active');
-            closeArcMenu();
-
-            const arcMenu = document.getElementById('arcMenuContainer');
-            const arcAddBtn = document.getElementById('arcAddBtn');
-            const arcChangeBtn = document.getElementById('arcChangeBtn');
-
-            if (isReadOnlyViewer) {
-                arcAddBtn.style.display = 'none';
-                arcChangeBtn.style.display = 'none';
-                arcMenu.classList.add('read-only');
-            } else {
-                arcAddBtn.style.display = 'flex';
-                arcChangeBtn.style.display = 'flex';
-                arcMenu.classList.remove('read-only');
-            }
-
-            if (unsubscribeMoments) unsubscribeMoments();
-
-            unsubscribeMoments = db.collection("notebooks").doc(currentUser.email).collection("moments")
-                .orderBy("createdAt", "asc")
-                .onSnapshot((snapshot) => {
-                    diaryEntries = [];
-                    snapshot.forEach((doc) => diaryEntries.push(doc.data()));
-                    if (!isLiveWritingMode) {
-                        renderBook();
-                    }
-                });
-        }
-
-        function backToLibrary() {
-            cancelLiveWriting();
-            closeArcMenu();
-            if (unsubscribeMoments) unsubscribeMoments();
-            currentUser = null;
-            isReadOnlyViewer = false;
-            if (window.location.search) {
-                window.history.replaceState({}, document.title, window.location.pathname);
-            }
-            document.getElementById('workspaceWrapper').classList.remove('active');
-            document.getElementById('libraryScreen').classList.remove('hidden');
-        }
-
-        // --- RENDER 3D BOOK ---
-        function renderBook() {
-            const container = document.getElementById('flip-container');
-            container.innerHTML = '';
-            currentFlipped = 0;
-            timeouts = [];
-
-            const frontStyle = currentUser.frontCover 
-                ? `background-image: url('${currentUser.frontCover}');` 
-                : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
-
-            const backStyle = currentUser.backCover 
-                ? `background-image: url('${currentUser.backCover}');` 
-                : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
-
-            const frontLeaf = document.createElement('div');
-            frontLeaf.className = 'book';
-            frontLeaf.innerHTML = `
-                <div class="face-front cover-front" style="${frontStyle}">
-                    <div class="cover-overlay-box">
-                        <div class="cover-title">${currentUser.title}</div>
-                        <div class="cover-author">By ${currentUser.name}</div>
-                    </div>
+    if (diaryEntries.length === 0) {
+        const emptyLeaf = document.createElement('div');
+        emptyLeaf.className = 'book';
+        emptyLeaf.innerHTML = `
+            <div class="face-front">
+                <div class="dedication-card">
+                    <p class="dedication-owner">Dear ${currentUser.name},</p>
+                    <div class="dedication-divider"></div>
+                    <p class="dedication-msg">
+                        "Share your best, worst, and truest moments with me. I promise to be your closest confidant and keep every memory safe within my pages forever."
+                    </p>
                 </div>
-                <div class="face-back" style="justify-content:center; align-items:center; text-align:center;">
-                    <p style="font-style:italic; color:#735c56;" class="blogstext">"This notebook belongs to ${currentUser.name}"</p>
-                </div>
-            `;
-            container.appendChild(frontLeaf);
+                <span class="page-num">1</span>
+            </div>
+            <div class="face-back">
+                <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
+                <span class="page-num">2</span>
+            </div>
+        `;
+        container.appendChild(emptyLeaf);
+    } else {
+        for (let i = 0; i < diaryEntries.length; i += 2) {
+            const leaf = document.createElement('div');
+            leaf.className = 'book';
+            const e1 = diaryEntries[i];
+            const e2 = diaryEntries[i + 1];
 
-            if (diaryEntries.length === 0) {
-                const emptyLeaf = document.createElement('div');
-                emptyLeaf.className = 'book';
-                emptyLeaf.innerHTML = `
-                    <div class="face-front">
-                        <div class="dedication-card">
-                            <p class="dedication-owner">Dear ${currentUser.name},</p>
-                            <div class="dedication-divider"></div>
-                            <p class="dedication-msg">
-                                "Share your best, worst, and truest moments with me. I promise to be your closest confidant and keep every memory safe within my pages forever."
-                            </p>
-                        </div>
-                        <span class="page-num">1</span>
-                    </div>
-                    <div class="face-back">
-                        <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
-                        <span class="page-num">2</span>
-                    </div>
-                `;
-                container.appendChild(emptyLeaf);
-            } else {
-                for (let i = 0; i < diaryEntries.length; i += 2) {
-                    const leaf = document.createElement('div');
-                    leaf.className = 'book';
-                    const e1 = diaryEntries[i];
-                    const e2 = diaryEntries[i + 1];
+            const frontHTML = buildPageHTML(e1, i + 1);
+            const backHTML = e2 
+                ? buildPageHTML(e2, i + 2) 
+                : `<div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div><span class="page-num">${i + 2}</span>`;
 
-                    const frontHTML = buildPageHTML(e1, i + 1);
-                    const backHTML = e2 
-                        ? buildPageHTML(e2, i + 2) 
-                        : `<div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div><span class="page-num">${i + 2}</span>`;
+            leaf.innerHTML = `<div class="face-front">${frontHTML}</div><div class="face-back">${backHTML}</div>`;
+            container.appendChild(leaf);
+        }
+    }
 
-                    leaf.innerHTML = `<div class="face-front">${frontHTML}</div><div class="face-back">${backHTML}</div>`;
-                    container.appendChild(leaf);
-                }
+    const backLeaf = document.createElement('div');
+    backLeaf.className = 'book';
+    backLeaf.innerHTML = `
+        <div class="face-front"></div>
+        <div class="face-back cover-back" style="${backStyle}">
+            ${!currentUser.backCover ? '<div style="color:var(--accent-soft); display:flex; gap:10px;"><i data-lucide="sparkles"></i></div>' : ''}
+        </div>
+    `;
+    container.appendChild(backLeaf);
+
+    const maxPages = Math.max(1, diaryEntries.length);
+    document.getElementById('pageInput').max = maxPages;
+    document.getElementById('pageInput').placeholder = `Page 1-${maxPages}`;
+
+    lucide.createIcons();
+    attachFlipEvents();
+    updateCentering();
+}
+
+function getShortFormattedDate(dateObj) {
+    const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const yyyy = dateObj.getFullYear();
+    return `${dayName}, ${dd}-${mm}-${yyyy}`;
+}
+
+function buildPageHTML(entry, num) {
+    const parsedOldDate = new Date(entry.date);
+    const displayDate = (!isNaN(parsedOldDate) && entry.date && entry.date.includes(',')) 
+        ? getShortFormattedDate(parsedOldDate) 
+        : entry.date;
+
+    const fontFam = entry.fontFamily || "'Caveat', cursive";
+    const inkCol = entry.inkColor || "#222222";
+    const fontSize = fontFam.includes('Lora') ? '15px' : '20px';
+
+    if (entry.richHTML) {
+        return `
+            <div class="entry-date">
+                <span><i data-lucide="calendar"></i> ${displayDate}</span>
+                <span><i data-lucide="clock"></i> ${entry.time}</span>
+            </div>
+            <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
+            <div class="page-scroll-body">
+                <div class="entry-rich-content" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.richHTML}</div>
+            </div>
+            <span class="page-num">${num}</span>
+        `;
+    }
+
+    const photos = (entry.images && entry.images.length > 0)
+        ? entry.images
+        : (entry.image ? [entry.image] : []);
+
+    let photosHTML = '';
+    if (photos.length === 1) {
+        photosHTML = `<div class="polaroid-frame"><img src="${photos[0]}"></div>`;
+    } else if (photos.length > 1) {
+        const items = photos.map(src => `<div class="polaroid-item"><img src="${src}"></div>`).join('');
+        photosHTML = `<div class="polaroid-collage">${items}</div>`;
+    }
+
+    return `
+        <div class="entry-date">
+            <span><i data-lucide="calendar"></i> ${displayDate}</span>
+            <span><i data-lucide="clock"></i> ${entry.time}</span>
+        </div>
+        <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
+        <div class="page-scroll-body">
+            ${photosHTML}
+            <div class="entry-text" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.text}</div>
+        </div>
+        <span class="page-num">${num}</span>
+    `;
+}
+
+function updateAllZIndexes() {
+    const books = document.querySelectorAll('.book');
+    const total = books.length;
+    books.forEach((book, i) => {
+        if (i < currentFlipped) {
+            book.style.zIndex = i + 1;
+        } else {
+            book.style.zIndex = total - i;
+        }
+    });
+}
+
+function attachFlipEvents() {
+    const books = document.querySelectorAll('.book');
+    books.forEach((book, i) => {
+        let startY = 0;
+        let isScrolling = false;
+
+        book.onpointerdown = (e) => {
+            startY = e.clientY;
+            isScrolling = false;
+        };
+
+        book.onpointermove = (e) => {
+            if (Math.abs(e.clientY - startY) > 8) {
+                isScrolling = true;
             }
+        };
 
-            const backLeaf = document.createElement('div');
-            backLeaf.className = 'book';
-            backLeaf.innerHTML = `
-                <div class="face-front"></div>
-                <div class="face-back cover-back" style="${backStyle}">
-                    ${!currentUser.backCover ? '<div style="color:var(--accent-soft); display:flex; gap:10px;"><i data-lucide="sparkles"></i></div>' : ''}
-                </div>
-            `;
-            container.appendChild(backLeaf);
-
-            const maxPages = Math.max(1, diaryEntries.length);
-            document.getElementById('pageInput').max = maxPages;
-            document.getElementById('pageInput').placeholder = `Page 1-${maxPages}`;
-
-            lucide.createIcons();
-            attachFlipEvents();
-            updateCentering();
-        }
-
-        function getShortFormattedDate(dateObj) {
-            const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-            const dd = String(dateObj.getDate()).padStart(2, '0');
-            const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const yyyy = dateObj.getFullYear();
-            return `${dayName}, ${dd}-${mm}-${yyyy}`;
-        }
-
-        function buildPageHTML(entry, num) {
-            const parsedOldDate = new Date(entry.date);
-            const displayDate = (!isNaN(parsedOldDate) && entry.date && entry.date.includes(',')) 
-                ? getShortFormattedDate(parsedOldDate) 
-                : entry.date;
-
-            const photos = (entry.images && entry.images.length > 0)
-                ? entry.images
-                : (entry.image ? [entry.image] : []);
-
-            let photosHTML = '';
-            if (photos.length === 1) {
-                photosHTML = `<div class="polaroid-frame"><img src="${photos[0]}"></div>`;
-            } else if (photos.length > 1) {
-                const items = photos.map(src => `<div class="polaroid-item"><img src="${src}"></div>`).join('');
-                photosHTML = `<div class="polaroid-collage">${items}</div>`;
-            }
-
-            const fontFam = entry.fontFamily || "'Caveat', cursive";
-            const inkCol = entry.inkColor || "#222222";
-            const fontSize = fontFam.includes('Lora') ? '15px' : '20px';
-
-            return `
-                <div class="entry-date">
-                    <span><i data-lucide="calendar"></i> ${displayDate}</span>
-                    <span><i data-lucide="clock"></i> ${entry.time}</span>
-                </div>
-               <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
-                <div class="page-scroll-body">
-                    ${photosHTML}
-                    <div class="entry-text" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.text}</div>
-                </div>
-                <span class="page-num">${num}</span>
-            `;
-        }
-
-        function updateAllZIndexes() {
-            const books = document.querySelectorAll('.book');
-            const total = books.length;
-            books.forEach((book, i) => {
-                if (i < currentFlipped) {
-                    book.style.zIndex = i + 1;
-                } else {
-                    book.style.zIndex = total - i;
-                }
-            });
-        }
-
-        function attachFlipEvents() {
-            const books = document.querySelectorAll('.book');
-            books.forEach((book, i) => {
-                let startY = 0;
-                let isScrolling = false;
-
-                book.onpointerdown = (e) => {
-                    startY = e.clientY;
-                    isScrolling = false;
-                };
-
-                book.onpointermove = (e) => {
-                    if (Math.abs(e.clientY - startY) > 8) {
-                        isScrolling = true;
-                    }
-                };
-
-                book.onclick = (e) => {
-                    if (isLiveWritingMode) return;
-                    if (isScrolling) return;
-                    if (i === currentFlipped || i === currentFlipped - 1) flipLeaf(i);
-                };
-            });
-            updateAllZIndexes();
-        }
-
-        function updateCentering() {
-            const container = document.getElementById('flip-container');
-            const total = document.querySelectorAll('.book').length;
-            if (currentFlipped === 0) container.style.transform = 'translateX(0)';
-            else if (currentFlipped === total) container.style.transform = 'translateX(100%)';
-            else container.style.transform = 'translateX(50%)';
-        }
-
-        function flipLeaf(index) {
-            const books = document.querySelectorAll('.book');
-            const total = books.length;
-            const book = books[index];
-            const isOpening = (index === currentFlipped);
-
-            if (timeouts[index]) clearTimeout(timeouts[index]);
-            book.style.zIndex = total + 20;
-
-            if (isOpening) {
-                book.style.transform = 'rotateY(-180deg)';
-                currentFlipped++;
-                timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
-            } else {
-                book.style.transform = 'rotateY(0deg)';
-                currentFlipped--;
-                timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
-            }
-            updateCentering();
-        }
-
-        function goToPage(customPage) {
-            const val = customPage || parseInt(document.getElementById('pageInput').value);
-            if (isNaN(val) || val < 1 || val > diaryEntries.length) {
-               alert(`Enter a valid page number (1–${diaryEntries.length}).`);
-                return;
-            }
-            let target = Math.floor(val / 2) + 1;
-            if (target === currentFlipped) return;
-
-            const steps = Math.abs(target - currentFlipped);
-            const delay = steps > 1 ? 240 : 0;
-            let count = 0;
-
-            const timer = setInterval(() => {
-                if (currentFlipped < target) flipLeaf(currentFlipped);
-                else if (currentFlipped > target) flipLeaf(currentFlipped - 1);
-                else clearInterval(timer);
-                count++;
-                if (count >= steps) clearInterval(timer);
-            }, delay);
-        }
-
-        // ============================================================
-        // 7. CLEAN DIRECT ON-PAGE WRITING LOGIC
-        // ============================================================
-        function startLiveOnPageWriting() {
+        book.onclick = (e) => {
             if (isLiveWritingMode) return;
-            isLiveWritingMode = true;
-            momentPhotosBase64 = [];
+            if (isScrolling) return;
+            if (i === currentFlipped || i === currentFlipped - 1) flipLeaf(i);
+        };
+    });
+    updateAllZIndexes();
+}
 
-            document.getElementById('normalTopBar').classList.add('hidden-while-writing');
-            document.getElementById('arcMenuContainer').classList.add('hidden-while-writing');
-            document.getElementById('liveWriteToolbar').classList.add('active');
+function updateCentering() {
+    const container = document.getElementById('flip-container');
+    const total = document.querySelectorAll('.book').length;
+    if (currentFlipped === 0) container.style.transform = 'translateX(0)';
+    else if (currentFlipped === total) container.style.transform = 'translateX(100%)';
+    else container.style.transform = 'translateX(50%)';
+}
 
-            const container = document.getElementById('flip-container');
-            const now = new Date();
-            const dateStr = getShortFormattedDate(now);
-            const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-            const nextPageNum = diaryEntries.length + 1;
+function flipLeaf(index) {
+    const books = document.querySelectorAll('.book');
+    const total = books.length;
+    const book = books[index];
+    const isOpening = (index === currentFlipped);
 
-            const editorHTML = `
-                <div class="entry-date">
-                    <span><i data-lucide="calendar"></i> ${dateStr}</span>
-                    <span><i data-lucide="clock"></i> ${timeStr}</span>
-                </div>
-                <input type="text" id="livePageTitle" class="live-title-input" placeholder="Moment Title...">
-                <div id="livePagePhotoStrip" class="page-photo-strip"></div>
-                <div class="live-textarea-wrap">
-                    <textarea id="livePageTextarea" class="live-page-textarea" placeholder="Write your moment here..."></textarea>
-                </div>
-                <span class="page-num">${nextPageNum} (Editing...)</span>
-            `;
+    if (timeouts[index]) clearTimeout(timeouts[index]);
+    book.style.zIndex = total + 20;
 
-            let targetLeafIndex = 1;
+    if (isOpening) {
+        book.style.transform = 'rotateY(-180deg)';
+        currentFlipped++;
+        timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
+    } else {
+        book.style.transform = 'rotateY(0deg)';
+        currentFlipped--;
+        timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
+    }
+    updateCentering();
+}
 
-            const books = document.querySelectorAll('.book');
+function goToPage(customPage) {
+    const val = customPage || parseInt(document.getElementById('pageInput').value);
+    if (isNaN(val) || val < 1 || val > diaryEntries.length) {
+        alert(`Enter a valid page number (1–${diaryEntries.length}).`);
+        return;
+    }
+    let target = Math.floor(val / 2) + 1;
+    if (target === currentFlipped) return;
 
-            if (diaryEntries.length === 0) {
-                const firstInnerLeaf = books[1];
-                const frontFace = firstInnerLeaf.querySelector('.face-front');
-                frontFace.style.justifyContent = 'flex-start';
-                frontFace.style.alignItems = 'stretch';
-                frontFace.style.textAlign = 'left';
-                frontFace.innerHTML = editorHTML;
-                targetLeafIndex = 1;
-            } else if (diaryEntries.length % 2 === 1) {
-                const lastContentLeaf = books[books.length - 2];
-                const backFace = lastContentLeaf.querySelector('.face-back');
-                backFace.style.justifyContent = 'flex-start';
-                backFace.style.alignItems = 'stretch';
-                backFace.style.textAlign = 'left';
-                backFace.innerHTML = editorHTML;
-                targetLeafIndex = books.length - 1;
-            } else {
-                const backCoverLeaf = books[books.length - 1];
-                const newLeaf = document.createElement('div');
-                newLeaf.className = 'book';
-                newLeaf.innerHTML = `
-                    <div class="face-front">${editorHTML}</div>
-                    <div class="face-back">
-                        <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
-                        <span class="page-num">${nextPageNum + 1}</span>
-                    </div>
-                `;
-                container.insertBefore(newLeaf, backCoverLeaf);
-                attachFlipEvents();
-                targetLeafIndex = document.querySelectorAll('.book').length - 2;
-            }
+    const steps = Math.abs(target - currentFlipped);
+    const delay = steps > 1 ? 240 : 0;
+    let count = 0;
 
-            lucide.createIcons();
+    const timer = setInterval(() => {
+        if (currentFlipped < target) flipLeaf(currentFlipped);
+        else if (currentFlipped > target) flipLeaf(currentFlipped - 1);
+        else clearInterval(timer);
+        count++;
+        if (count >= steps) clearInterval(timer);
+    }, delay);
+}
 
-            const flipToEditor = () => {
-                if (currentFlipped < targetLeafIndex) {
-                    flipLeaf(currentFlipped);
-                    setTimeout(flipToEditor, 320);
-                } else if (currentFlipped > targetLeafIndex) {
-                    flipLeaf(currentFlipped - 1);
-                    setTimeout(flipToEditor, 320);
-                } else {
-                    setTimeout(() => {
-                        const textarea = document.getElementById('livePageTextarea');
-                        updateLiveOnPageStyle();
-                        if (textarea) textarea.focus();
-                    }, 550);
-                }
-            };
-
-            flipToEditor();
+// ============================================================
+// 7. CLEAN DIRECT ON-PAGE WRITING LOGIC
+// ============================================================
+function saveCursorPosition() {
+    const sel = window.getSelection();
+    if (sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const editor = document.getElementById('liveRichEditor');
+        if (editor && editor.contains(range.commonAncestorContainer)) {
+            savedEditorRange = range.cloneRange();
         }
+    }
+}
 
-       function updateLiveOnPageStyle() {
+function startLiveOnPageWriting() {
+    if (isLiveWritingMode) return;
+    isLiveWritingMode = true;
+    momentPhotosBase64 = [];
+    savedEditorRange = null;
+
+    document.getElementById('normalTopBar').classList.add('hidden-while-writing');
+    document.getElementById('arcMenuContainer').classList.add('hidden-while-writing');
+    document.getElementById('liveWriteToolbar').classList.add('active');
+
+    const container = document.getElementById('flip-container');
+    const now = new Date();
+    const dateStr = getShortFormattedDate(now);
+    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const nextPageNum = diaryEntries.length + 1;
+
+    const editorHTML = `
+        <div class="entry-date">
+            <span><i data-lucide="calendar"></i> ${dateStr}</span>
+            <span><i data-lucide="clock"></i> ${timeStr}</span>
+        </div>
+        <input type="text" id="livePageTitle" class="live-title-input" placeholder="Moment Title...">
+        <div id="liveRichEditor" class="live-rich-editor" contenteditable="true" data-placeholder="Write your moment or add photos inline..."></div>
+        <span class="page-num">${nextPageNum} (Editing...)</span>
+    `;
+
+    let targetLeafIndex = 1;
+    const books = document.querySelectorAll('.book');
+
+    if (diaryEntries.length === 0) {
+        const firstInnerLeaf = books[1];
+        const frontFace = firstInnerLeaf.querySelector('.face-front');
+        frontFace.style.justifyContent = 'flex-start';
+        frontFace.style.alignItems = 'stretch';
+        frontFace.style.textAlign = 'left';
+        frontFace.innerHTML = editorHTML;
+        targetLeafIndex = 1;
+    } else if (diaryEntries.length % 2 === 1) {
+        const lastContentLeaf = books[books.length - 2];
+        const backFace = lastContentLeaf.querySelector('.face-back');
+        backFace.style.justifyContent = 'flex-start';
+        backFace.style.alignItems = 'stretch';
+        backFace.style.textAlign = 'left';
+        backFace.innerHTML = editorHTML;
+        targetLeafIndex = books.length - 1;
+    } else {
+        const backCoverLeaf = books[books.length - 1];
+        const newLeaf = document.createElement('div');
+        newLeaf.className = 'book';
+        newLeaf.innerHTML = `
+            <div class="face-front">${editorHTML}</div>
+            <div class="face-back">
+                <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
+                <span class="page-num">${nextPageNum + 1}</span>
+            </div>
+        `;
+        container.insertBefore(newLeaf, backCoverLeaf);
+        attachFlipEvents();
+        targetLeafIndex = document.querySelectorAll('.book').length - 2;
+    }
+
+    lucide.createIcons();
+
+    const flipToEditor = () => {
+        if (currentFlipped < targetLeafIndex) {
+            flipLeaf(currentFlipped);
+            setTimeout(flipToEditor, 320);
+        } else if (currentFlipped > targetLeafIndex) {
+            flipLeaf(currentFlipped - 1);
+            setTimeout(flipToEditor, 320);
+        } else {
+            setTimeout(() => {
+                const editor = document.getElementById('liveRichEditor');
+                updateLiveOnPageStyle();
+                if (editor) {
+                    editor.focus();
+                    editor.addEventListener('keyup', saveCursorPosition);
+                    editor.addEventListener('mouseup', saveCursorPosition);
+                    editor.addEventListener('input', saveCursorPosition);
+                }
+            }, 550);
+        }
+    };
+
+    flipToEditor();
+}
+
+function updateLiveOnPageStyle() {
     const font = document.getElementById('liveFontSelect').value;
-    const textarea = document.getElementById('livePageTextarea');
+    const editor = document.getElementById('liveRichEditor');
     const titleInput = document.getElementById('livePageTitle');
 
-    if (textarea) {
-        textarea.style.fontFamily = font;
-        textarea.style.fontSize = font.includes('Lora') ? '16px' : '20px';
-        textarea.style.color = selectedInk;
+    if (editor) {
+        editor.style.fontFamily = font;
+        editor.style.fontSize = font.includes('Lora') ? '16px' : '20px';
+        editor.style.color = selectedInk;
     }
     if (titleInput) {
         titleInput.style.fontFamily = font;
@@ -799,164 +802,278 @@ function changeLiveInkColor(color) {
     updateLiveOnPageStyle();
 }
 
-        function cancelLiveWriting() {
-            if (!isLiveWritingMode) return;
-            isLiveWritingMode = false;
-            momentPhotosBase64 = [];
 
-            document.getElementById('liveWriteToolbar').classList.remove('active');
-            document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
-            document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
+function applyTextHighlight(color) {
+    const editor = document.getElementById('liveRichEditor');
+    const wrapper = document.getElementById('highlighterWrapper');
+    if (wrapper) wrapper.style.backgroundColor = color;
+    if (!editor) return;
 
-            renderBook();
-        }
+    const sel = window.getSelection();
+    if (savedEditorRange && (!sel.rangeCount || !editor.contains(sel.getRangeAt(0).commonAncestorContainer))) {
+        sel.removeAllRanges();
+        sel.addRange(savedEditorRange);
+    }
 
-        function processMomentImages(event) {
-            const files = Array.from(event.target.files);
-            if (!files.length) return;
+    if (sel.rangeCount > 0 && !sel.isCollapsed && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
 
-            const remainingSlots = 4 - momentPhotosBase64.length;
-            if (remainingSlots <= 0) {
-                alert("Ek page par maximum 4 photos hi add kar sakte hain!");
-                event.target.value = '';
-                return;
-            }
+        // Sirf selected word ke liye bold + color span banayein
+        const styledSpan = document.createElement('span');
+        styledSpan.className = 'highlighted-word';
+        styledSpan.style.color = color;
+        styledSpan.style.fontWeight = '700';
 
-            const selectedFiles = files.slice(0, remainingSlots);
-            selectedFiles.forEach((file) => {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const img = new Image();
-                    img.onload = function() {
-                        const canvas = document.createElement('canvas');
-                        const maxW = 380;
-                        const scale = Math.min(1, maxW / img.width);
-                        canvas.width = img.width * scale;
-                        canvas.height = img.height * scale;
-                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        const extracted = range.extractContents();
+        styledSpan.appendChild(extracted);
+        range.insertNode(styledSpan);
 
-                        const compressed = canvas.toDataURL('image/jpeg', 0.65);
-                        momentPhotosBase64.push(compressed);
-                        renderLivePhotoStrip();
-                    };
-                    img.src = e.target.result;
-                };
-                reader.readAsDataURL(file);
-            });
+        // Cursor ko span ke bahar normal space par le jayein taaki next text normal likha jaye
+        const normalSpace = document.createTextNode('\u200B');
+        styledSpan.after(normalSpace);
 
-            event.target.value = '';
-        }
+        const newRange = document.createRange();
+        newRange.setStartAfter(normalSpace);
+        newRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
 
-        function renderLivePhotoStrip() {
-            const strip = document.getElementById('livePagePhotoStrip');
-            if (!strip) return;
-            strip.innerHTML = momentPhotosBase64.map((src, idx) => `
-                <div class="page-mini-polaroid">
-                    <img src="${src}">
-                    <button type="button" class="page-mini-remove" onclick="removeMomentPhoto(${idx})">×</button>
-                </div>
-            `).join('');
-        }
-
-        function removeMomentPhoto(index) {
-            momentPhotosBase64.splice(index, 1);
-            renderLivePhotoStrip();
-        }
-
-        async function saveLiveMoment() {
-            const titleEl = document.getElementById('livePageTitle');
-            const textEl = document.getElementById('livePageTextarea');
-            const title = (titleEl ? titleEl.value.trim() : "") || "Untitled Moment";
-            const text = textEl ? textEl.value.trim() : "";
-            const selectedFont = document.getElementById('liveFontSelect').value;
-
-            if (!text && momentPhotosBase64.length === 0) {
-                alert("Page par kuch likho ya kam se kam ek photo select karo!");
-                return;
-            }
-
-            const btn = document.getElementById('liveSaveBtn');
-            btn.innerText = "Saving...";
-            btn.disabled = true;
-
-            const now = new Date();
-            const dateStr = getShortFormattedDate(now);
-            const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-
-            try {
-                await db.collection("notebooks").doc(currentUser.email).collection("moments").add({
-                    date: dateStr,
-                    time: timeStr,
-                    title: title,
-                    images: momentPhotosBase64,
-                    image: momentPhotosBase64[0] || "",
-                    fontFamily: selectedFont,
-                    inkColor: selectedInk,
-                    text: text,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
-
-                isLiveWritingMode = false;
-                momentPhotosBase64 = [];
-                document.getElementById('liveWriteToolbar').classList.remove('active');
-                document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
-                document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
-
-                setTimeout(() => {
-                    renderBook();
-                    if (diaryEntries.length > 0) {
-                        goToPage(diaryEntries.length);
-                    }
-                }, 250);
-            } catch (err) {
-                alert("Save Error: " + err.message);
-           } finally {
-    btn.innerHTML = `<i data-lucide="check"></i>`;
-    lucide.createIcons();
-    btn.disabled = false;
+        savedEditorRange = newRange.cloneRange();
+    }
 }
-        }
 
-        // --- CHANGE COVER LATER ---
-        function openCoverModal() {
-            document.getElementById('editCoverTitle').value = currentUser.title;
-            editFrontImg = currentUser.frontCover || "";
-            editBackImg = currentUser.backCover || "";
-            if (editFrontImg) showMiniPreview('previewEditFront', editFrontImg);
-            if (editBackImg) showMiniPreview('previewEditBack', editBackImg);
-            document.getElementById('coverModal').classList.add('active');
-        }
+function cancelLiveWriting() {
+    if (!isLiveWritingMode) return;
+    isLiveWritingMode = false;
+    momentPhotosBase64 = [];
 
-        function closeCoverModal() {
-            document.getElementById('coverModal').classList.remove('active');
-        }
+    document.getElementById('liveWriteToolbar').classList.remove('active');
+    document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
+    document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
 
-        async function updateDiaryCover() {
-            const newTitle = document.getElementById('editCoverTitle').value.trim() || currentUser.title;
-            const btn = document.getElementById('saveCoverBtn');
-            btn.innerText = "Updating...";
-            btn.disabled = true;
+    renderBook();
+}
 
-            try {
-                await db.collection("notebooks").doc(currentUser.email).update({
-                    title: newTitle,
-                    frontCover: editFrontImg,
-                    backCover: editBackImg
-                });
-                currentUser.title = newTitle;
-                currentUser.frontCover = editFrontImg;
-                currentUser.backCover = editBackImg;
-                closeCoverModal();
-                renderBook();
-            } catch (err) {
-                alert("Cover Update Error: " + err.message);
-            } finally {
-                btn.innerText = "Update Cover";
-                btn.disabled = false;
-            }
-        }
+function processMomentImages(event) {
+    const files = Array.from(event.target.files);
+    if (!files.length) return;
 
-        document.getElementById('pageInput').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') goToPage();
+    const editor = document.getElementById('liveRichEditor');
+    if (!editor) return;
+
+    const currentImagesCount = editor.querySelectorAll('.inline-photo-box').length;
+    const remainingSlots = 4 - currentImagesCount;
+
+    if (remainingSlots <= 0) {
+        alert("Ek page par maximum 4 photos hi add kar sakte hain!");
+        event.target.value = '';
+        return;
+    }
+
+    const selectedFiles = files.slice(0, remainingSlots);
+    selectedFiles.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const maxW = 380;
+                const scale = Math.min(1, maxW / img.width);
+                canvas.width = img.width * scale;
+                canvas.height = img.height * scale;
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                const compressed = canvas.toDataURL('image/jpeg', 0.65);
+                insertInlinePhotoAtCursor(compressed);
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
+    event.target.value = '';
+}
+
+function insertInlinePhotoAtCursor(base64Src) {
+    const editor = document.getElementById('liveRichEditor');
+    if (!editor) return;
+    editor.focus();
+
+    const photoBox = document.createElement('span');
+    photoBox.className = 'inline-photo-box';
+    photoBox.contentEditable = 'false';
+    photoBox.style.width = '115px';
+
+    const imgEl = document.createElement('img');
+    imgEl.src = base64Src;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'inline-photo-remove';
+    removeBtn.innerHTML = '×';
+    removeBtn.onclick = (e) => {
+        e.stopPropagation();
+        photoBox.remove();
+    };
+
+    const resizer = document.createElement('span');
+    resizer.className = 'inline-photo-resizer';
+    resizer.title = 'Drag to resize';
+    resizer.innerHTML = '↘';
+
+    resizer.onpointerdown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startWidth = photoBox.offsetWidth;
+        const maxEditorWidth = editor.clientWidth - 8;
+
+        const onPointerMove = (moveEvent) => {
+            const newWidth = Math.min(maxEditorWidth, Math.max(60, startWidth + (moveEvent.clientX - startX)));
+            photoBox.style.width = `${newWidth}px`;
+        };
+
+        const onPointerUp = () => {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+        };
+
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+    };
+
+    photoBox.appendChild(imgEl);
+    photoBox.appendChild(removeBtn);
+    photoBox.appendChild(resizer);
+
+    const sel = window.getSelection();
+    if (savedEditorRange) {
+        sel.removeAllRanges();
+        sel.addRange(savedEditorRange);
+    }
+
+    if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(photoBox);
+
+        const spaceNode = document.createTextNode('\u00A0');
+        photoBox.after(spaceNode);
+        range.setStartAfter(spaceNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    } else {
+        editor.appendChild(photoBox);
+        editor.appendChild(document.createTextNode('\u00A0'));
+    }
+
+    saveCursorPosition();
+}
+
+async function saveLiveMoment() {
+    const titleEl = document.getElementById('livePageTitle');
+    const editorEl = document.getElementById('liveRichEditor');
+    const title = (titleEl ? titleEl.value.trim() : "") || "Untitled Moment";
+    const selectedFont = document.getElementById('liveFontSelect').value;
+
+    if (!editorEl) return;
+
+    const hasText = editorEl.innerText.trim().length > 0;
+    const hasImages = editorEl.querySelectorAll('.inline-photo-box').length > 0;
+
+    if (!hasText && !hasImages) {
+        alert("Page par kuch likho ya kam se kam ek photo select karo!");
+        return;
+    }
+
+    const cleanClone = editorEl.cloneNode(true);
+    cleanClone.querySelectorAll('.inline-photo-remove, .inline-photo-resizer').forEach(el => el.remove());
+    cleanClone.querySelectorAll('.inline-photo-box').forEach(box => box.removeAttribute('contenteditable'));
+
+    const richHTML = cleanClone.innerHTML;
+    const plainText = editorEl.innerText.trim();
+
+    const btn = document.getElementById('liveSaveBtn');
+    btn.innerText = "Saving...";
+    btn.disabled = true;
+
+    const now = new Date();
+    const dateStr = getShortFormattedDate(now);
+    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+    try {
+        await db.collection("notebooks").doc(currentUser.email).collection("moments").add({
+            date: dateStr,
+            time: timeStr,
+            title: title,
+            richHTML: richHTML,
+            text: plainText,
+            fontFamily: selectedFont,
+            inkColor: selectedInk,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
-    
+
+        isLiveWritingMode = false;
+        momentPhotosBase64 = [];
+        document.getElementById('liveWriteToolbar').classList.remove('active');
+        document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
+        document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
+
+        setTimeout(() => {
+            renderBook();
+            if (diaryEntries.length > 0) {
+                goToPage(diaryEntries.length);
+            }
+        }, 250);
+    } catch (err) {
+        alert("Save Error: " + err.message);
+    } finally {
+        btn.innerHTML = `<i data-lucide="check"></i>`;
+        lucide.createIcons();
+        btn.disabled = false;
+    }
+}
+
+// --- CHANGE COVER LATER ---
+function openCoverModal() {
+    document.getElementById('editCoverTitle').value = currentUser.title;
+    editFrontImg = currentUser.frontCover || "";
+    editBackImg = currentUser.backCover || "";
+    if (editFrontImg) showMiniPreview('previewEditFront', editFrontImg);
+    if (editBackImg) showMiniPreview('previewEditBack', editBackImg);
+    document.getElementById('coverModal').classList.add('active');
+}
+
+function closeCoverModal() {
+    document.getElementById('coverModal').classList.remove('active');
+}
+
+async function updateDiaryCover() {
+    const newTitle = document.getElementById('editCoverTitle').value.trim() || currentUser.title;
+    const btn = document.getElementById('saveCoverBtn');
+    btn.innerText = "Updating...";
+    btn.disabled = true;
+
+    try {
+        await db.collection("notebooks").doc(currentUser.email).update({
+            title: newTitle,
+            frontCover: editFrontImg,
+            backCover: editBackImg
+        });
+        currentUser.title = newTitle;
+        currentUser.frontCover = editFrontImg;
+        currentUser.backCover = editBackImg;
+        closeCoverModal();
+        renderBook();
+    } catch (err) {
+        alert("Cover Update Error: " + err.message);
+    } finally {
+        btn.innerText = "Update Cover";
+        btn.disabled = false;
+    }
+}
+
+document.getElementById('pageInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') goToPage();
+});
