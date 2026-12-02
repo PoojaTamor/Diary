@@ -681,6 +681,29 @@ function goToPage(customPage) {
 // ============================================================
 // 7. CLEAN DIRECT ON-PAGE WRITING LOGIC
 // ============================================================
+// function saveCursorPosition() {
+//     const sel = window.getSelection();
+//     if (sel.rangeCount > 0) {
+//         const range = sel.getRangeAt(0);
+//         const editor = document.getElementById('liveRichEditor');
+//         if (editor && editor.contains(range.commonAncestorContainer)) {
+//             savedEditorRange = range.cloneRange();
+//         }
+//     }
+// }
+
+
+document.addEventListener('selectionchange', () => {
+    const editor = document.getElementById('liveRichEditor');
+    const sel = window.getSelection();
+    if (editor && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        if (editor.contains(range.commonAncestorContainer) && !range.collapsed) {
+            savedEditorRange = range.cloneRange();
+        }
+    }
+});
+
 function saveCursorPosition() {
     const sel = window.getSelection();
     if (sel.rangeCount > 0) {
@@ -810,7 +833,9 @@ function applyTextHighlight(color) {
     if (!editor) return;
 
     const sel = window.getSelection();
-    if (savedEditorRange && (!sel.rangeCount || !editor.contains(sel.getRangeAt(0).commonAncestorContainer))) {
+
+    // Agar mobile color picker khulne se selection hat gayi ho, to saved range wapas lagayein
+    if (savedEditorRange && !savedEditorRange.collapsed) {
         sel.removeAllRanges();
         sel.addRange(savedEditorRange);
     }
@@ -818,7 +843,6 @@ function applyTextHighlight(color) {
     if (sel.rangeCount > 0 && !sel.isCollapsed && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
         const range = sel.getRangeAt(0);
 
-        // Sirf selected word ke liye bold + color span banayein
         const styledSpan = document.createElement('span');
         styledSpan.className = 'highlighted-word';
         styledSpan.style.color = color;
@@ -838,7 +862,7 @@ function applyTextHighlight(color) {
         sel.removeAllRanges();
         sel.addRange(newRange);
 
-        savedEditorRange = newRange.cloneRange();
+        savedEditorRange = null;
     }
 }
 
