@@ -666,16 +666,16 @@
         }
         .live-title-input::placeholder { color: rgba(44, 24, 20, 0.4); }
 
-        .live-textarea-wrap {
+        /* .live-textarea-wrap {
             position: relative;
             width: 100%;
             flex: 1;
             display: flex;
             flex-direction: column;
             min-height: 150px;
-        }
+        } */
 
-        .live-page-textarea {
+        /* .live-page-textarea {
             width: 100%;
             height: 100%;
             flex: 1;
@@ -691,19 +691,126 @@
             font-family: 'Caveat', cursive;
             padding: 0;
             caret-color: var(--accent-rose);
-        }
+        } */
+        
+        /* Rich Editable Page Area (Replaces textarea + top photo strip) */
+.live-rich-editor {
+    width: 100%;
+    flex: 1;
+    min-height: 150px;
+    overflow-y: auto;
+    text-align: left;
+    outline: none;
+    font-size: clamp(17px, 1.6vw, 20px);
+    line-height: 26px;
+    color: #222222;
+    font-family: 'Caveat', cursive;
+    caret-color: var(--accent-rose);
+    word-break: break-word;
+    padding-right: 4px;
+}
+
+.live-rich-editor:empty::before {
+    content: attr(data-placeholder);
+    color: rgba(115, 92, 86, 0.55);
+    font-style: italic;
+    pointer-events: none;
+}
+
+.live-rich-editor::-webkit-scrollbar { width: 3px; }
+.live-rich-editor::-webkit-scrollbar-thumb { background: rgba(158, 71, 54, 0.45); border-radius: 3px; }
+
+/* Inline Floated & Resizable Polaroid Image (In Editor & Saved View) */
+.inline-photo-box {
+    float: left;
+    position: relative;
+    width: 115px; /* Default chhoti width */
+    min-width: 65px;
+    max-width: 100%;
+    margin: 4px 12px 6px 0; /* Right & bottom gap taaki bagal se text clean chale */
+    background: #fff;
+    padding: 4px 4px 10px 4px;
+    border: 1px solid #e6dad5;
+    border-radius: 3px;
+    user-select: none;
+    vertical-align: top;
+}
+
+.inline-photo-box img {
+    width: 100%;
+    height: auto;
+    display: block;
+    pointer-events: none;
+    border-radius: 2px;
+}
+
+/* Remove (×) button on editor image */
+.inline-photo-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent-rose);
+    color: #fff;
+    border: 1.5px solid #fff;
+    font-size: 11px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 5;
+}
+
+/* Bottom-Right Corner Drag Handle for Resizing */
+.inline-photo-resizer {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    background: var(--accent-rose);
+    color: #fff;
+    border-top-left-radius: 4px;
+    cursor: nwse-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    touch-action: none;
+    z-index: 5;
+}
+
+/* Saved Page Flow Container */
+.entry-rich-content {
+    width: 100%;
+    font-size: clamp(15px, 1.6vw, 19px);
+    line-height: 26px;
+    word-break: break-word;
+    text-align: left;
+}
+.entry-rich-content::after,
+.live-rich-editor::after {
+    content: "";
+    display: table;
+    clear: both;
+}
+        
+        
         .live-page-textarea::placeholder {
             color: rgba(115, 92, 86, 0.55);
             font-style: italic;
         }
 
-        .page-photo-strip {
+        /* .page-photo-strip {
             width: 100%;
             display: flex;
             flex-wrap: wrap;
             gap: 5px;
             margin-bottom: 6px;
-        }
+        } */
         .page-mini-polaroid {
             position: relative;
             width: 48px;
@@ -933,7 +1040,6 @@
             background-size: cover;
             background-position: center;
             color: var(--accent-soft);
-            box-shadow: inset 5px 0px 20px rgba(0,0,0,0.8), 5px 5px 15px rgba(0,0,0,0.5);
             border: 2px solid #160b09;
             display: flex;
             flex-direction: column;
@@ -1138,6 +1244,51 @@
     opacity: 0;
     cursor: pointer;
 }
+
+
+/* Highlighter Color Picker Button */
+.highlighter-picker-label {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid #f7e6e0;
+    cursor: pointer;
+    background-color: #fff176;
+    color: #222222;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+    flex-shrink: 0;
+}
+
+.highlighter-picker-label:hover {
+    transform: scale(1.1);
+}
+
+.highlighter-picker-label svg.lucide {
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+}
+
+.highlighter-picker-label input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Smooth Marker Look for Highlighted Words (Editor & Saved Page) */
+.live-rich-editor .highlighted-word,
+.entry-rich-content .highlighted-word {
+    font-weight: 700 !important;
+    background: transparent !important;
+}
         /* ==========================================
            8. RESPONSIVE MOBILE VIEW FIXES
            ========================================== */
@@ -1190,10 +1341,15 @@
             .live-title-input, .entry-title {
                 font-size: 14px;
             }
-            .live-page-textarea, .entry-text {
+            /* .live-page-textarea, .entry-text {
                 font-size: 16px !important;
                 line-height: 1;
-            }
+            } */
+
+            .live-rich-editor, .entry-rich-content, .entry-text {
+    font-size: 16px !important;
+    line-height: 1.35;
+}
             .dedication-msg { font-size: 0.85rem; line-height: 1.15; }
             .dedication-owner { font-size: 0.78rem; }
             .dedication-card { padding: 12px 8px; }
