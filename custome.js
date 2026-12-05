@@ -945,26 +945,56 @@ function insertInlinePhotoAtCursor(base64Src) {
     resizer.title = 'Drag to resize';
     resizer.innerHTML = '↘';
 
-    resizer.onpointerdown = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const startX = e.clientX;
+   const startResize = (clientX) => {
+        const startX = clientX;
         const startWidth = photoBox.offsetWidth;
         const maxEditorWidth = editor.clientWidth - 8;
 
-        const onPointerMove = (moveEvent) => {
-            const newWidth = Math.min(maxEditorWidth, Math.max(60, startWidth + (moveEvent.clientX - startX)));
+        const onMove = (moveClientX) => {
+            const newWidth = Math.min(maxEditorWidth, Math.max(60, startWidth + (moveClientX - startX)));
             photoBox.style.width = `${newWidth}px`;
         };
 
-        const onPointerUp = () => {
-            window.removeEventListener('pointermove', onPointerMove);
-            window.removeEventListener('pointerup', onPointerUp);
+        // Mouse / Desktop events
+        const onMouseMove = (e) => onMove(e.clientX);
+        const onMouseUp = () => {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
         };
 
-        window.addEventListener('pointermove', onPointerMove);
-        window.addEventListener('pointerup', onPointerUp);
+        // Touch / Mobile events
+        const onTouchMove = (e) => {
+            if (e.touches.length > 0) {
+                e.preventDefault(); // Page scroll rokne ke liye
+                onMove(e.touches[0].clientX);
+            }
+        };
+        const onTouchEnd = () => {
+            window.removeEventListener('touchmove', onTouchMove);
+            window.removeEventListener('touchend', onTouchEnd);
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
+        window.addEventListener('touchend', onTouchEnd);
     };
+
+    // Desktop mouse drag
+    resizer.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startResize(e.clientX);
+    });
+
+    // Mobile finger drag
+    resizer.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            startResize(e.touches[0].clientX);
+        }
+    }, { passive: false });
 
     photoBox.appendChild(imgEl);
     photoBox.appendChild(removeBtn);
