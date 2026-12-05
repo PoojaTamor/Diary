@@ -697,8 +697,12 @@
 .live-rich-editor {
     width: 100%;
     flex: 1;
-    min-height: 150px;
+    min-height: 0; /* IMPORTANT: 150px ki jagah 0 karna zaroori hai */
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* Mobile smooth scroll */
+    touch-action: pan-y; /* Vertical scroll allow karne ke liye */
+    user-select: text; /* Mobile par typing aur selection smooth rakhne ke liye */
+    -webkit-user-select: text;
     text-align: left;
     outline: none;
     font-size: clamp(17px, 1.6vw, 20px);
@@ -708,6 +712,7 @@
     caret-color: var(--accent-rose);
     word-break: break-word;
     padding-right: 4px;
+    padding-bottom: 24px; /* Neeche thoda extra space taaki last line dikhe */
 }
 
 .live-rich-editor:empty::before {
@@ -767,20 +772,21 @@
 /* Bottom-Right Corner Drag Handle for Resizing */
 .inline-photo-resizer {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 16px;
-    height: 16px;
+    right: -4px;
+    bottom: -4px;
+    width: 24px;  /* 16px se badhakar 24px kiya */
+    height: 24px; /* 16px se badhakar 24px kiya */
     background: var(--accent-rose);
     color: #fff;
-    border-top-left-radius: 4px;
+    border-radius: 50%;
+    border: 1.5px solid #fff;
     cursor: nwse-resize;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
-    touch-action: none;
-    z-index: 5;
+    font-size: 12px;
+    touch-action: none; /* Drag karte waqt page scroll na ho */
+    z-index: 10;
 }
 
 /* Saved Page Flow Container */
@@ -1159,16 +1165,18 @@
             display: block;
         }
 
-        .page-scroll-body {
-            width: 100%;
-            flex: 1;
-            min-height: 0;
-            overflow-y: auto;
-            padding-right: 4px;
-            display: flex;
-            flex-direction: column;
-            text-align: left;
-        }
+       .page-scroll-body {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* Yeh line add karni hai */
+    touch-action: pan-y;               /* Yeh line add karni hai */
+    padding-right: 4px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+}
         .page-scroll-body::-webkit-scrollbar { width: 3px; }
         .page-scroll-body::-webkit-scrollbar-thumb { background: rgba(158, 71, 54, 0.45); border-radius: 3px; }
 
@@ -1381,5 +1389,48 @@
     font-size: 10px;
   
 }
+
+.library-screen {
+        min-height: 100dvh;
+        padding: 18px 12px 14px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    /* Bookcase ka border aur top margin thoda compact */
+    .bookcase-frame {
+        width: 100%;
+        margin: 0 auto;
+        border-width: 10px;
+    }
+
+    .shelf-header-strip {
+        padding: 7px 14px;
+    }
+
+    /* Shelf ki height aur top padding kam ki taaki dono shelves fit aa jayein */
+    .shelf-row {
+        min-height: 155px;
+        padding: 16px 14px 0 14px;
+        gap: 10px;
+    }
+
+    .shelf-plank {
+        height: 16px;
+    }
+
+    /* Books ki height shelf ke hisaab se adjust */
+    .shelf-book-item {
+        width: 40px;
+        height: 138px !important;
+    }
+
+    /* Floating '+' button ko screen ke andar clean position par rakhne ke liye */
+    .fab-create-notebook {
+        bottom: 16px;
+        right: 16px;
+        padding: 11px;
+    }
         }
    
