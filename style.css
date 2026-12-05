@@ -1165,17 +1165,20 @@
             display: block;
         }
 
-       .page-scroll-body {
+.page-scroll-body {
     width: 100%;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    -webkit-overflow-scrolling: touch; /* Yeh line add karni hai */
-    touch-action: pan-y;               /* Yeh line add karni hai */
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     padding-right: 4px;
-    display: flex;
-    flex-direction: column;
+    padding-bottom: 18px;
+    display: block; /* flex ki jagah block karna zaroori hai */
     text-align: left;
+    position: relative;
+    z-index: 5;
 }
         .page-scroll-body::-webkit-scrollbar { width: 3px; }
         .page-scroll-body::-webkit-scrollbar-thumb { background: rgba(158, 71, 54, 0.45); border-radius: 3px; }
@@ -1390,47 +1393,6 @@
   
 }
 
-.library-screen {
-        min-height: 100dvh;
-        padding: 18px 12px 14px 12px;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-    }
 
-    /* Bookcase ka border aur top margin thoda compact */
-    .bookcase-frame {
-        width: 100%;
-        margin: 0 auto;
-        border-width: 10px;
-    }
-
-    .shelf-header-strip {
-        padding: 7px 14px;
-    }
-
-    /* Shelf ki height aur top padding kam ki taaki dono shelves fit aa jayein */
-    .shelf-row {
-        min-height: 155px;
-        padding: 16px 14px 0 14px;
-        gap: 10px;
-    }
-
-    .shelf-plank {
-        height: 16px;
-    }
-
-    /* Books ki height shelf ke hisaab se adjust */
-    .shelf-book-item {
-        width: 40px;
-        height: 138px !important;
-    }
-
-    /* Floating '+' button ko screen ke andar clean position par rakhne ke liye */
-    .fab-create-notebook {
-        bottom: 16px;
-        right: 16px;
-        padding: 11px;
-    }
         }
    
