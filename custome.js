@@ -1,1133 +1,1398 @@
-const firebaseConfig = {
-    apiKey: "AIzaSyDChpH4MY9-4rkVNtEtJPmQWiq-QXVPZEE",
-    authDomain: "your-notebook-28685.firebaseapp.com",
-    projectId: "your-notebook-28685",
-    storageBucket: "your-notebook-28685.firebasestorage.app",
-    messagingSenderId: "823859388976",
-    appId: "1:823859388976:web:1ee0ce50a483583a09c3f5",
-    measurementId: "G-CBTQF5E49H"
-};
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-
-const defaultVercelBooks = [
-    {
-        id: "vb-hey-mr",
-        title: "Hey Mister",
-        author: "Pooja Tamor",
-        color: "linear-gradient(135deg, #4a1c17, #1f0a08)",
-        height: 216,
-        vercelUrl: "https://hey-mr.vercel.app"
-    },
-    {
-        id: "vb-3d-story-3",
-        title: "3D Story Book",
-        author: "Pooja Tamor",
-        color: "linear-gradient(135deg, #1d3557, #0b132b)",
-        height: 222,
-        vercelUrl: "https://3d-story-book3.vercel.app"
-    }
-];
-
-let vercelBooks = [...defaultVercelBooks];
-
-const spineColors = [
-    "linear-gradient(135deg, #472721, #1c0f0c)",
-    "linear-gradient(135deg, #6e2d23, #2c120e)",
-    "linear-gradient(135deg, #3b231e, #170d0b)",
-    "linear-gradient(135deg, #7a3b2e, #331610)",
-    "linear-gradient(135deg, #522922, #210f0c)"
-];
-
-let allNotebooks = [];
-let selectedBookToUnlock = null;
-let activePulledElement = null;
-let currentUser = null;
-let isReadOnlyViewer = false;
-let diaryEntries = [];
-let currentFlipped = 0;
-let timeouts = [];
-let unsubscribeMoments = null;
-
-let regFrontImg = "", regBackImg = "";
-let editFrontImg = "", editBackImg = "";
-let momentPhotosBase64 = [];
-let selectedInk = "#222222";
-let isLiveWritingMode = false;
-let savedEditorRange = null;
-
-lucide.createIcons();
-renderVercelBooksShelf();
-
-db.collection("notebooks").orderBy("createdAt", "desc").onSnapshot((snapshot) => {
-    allNotebooks = [];
-    snapshot.forEach((doc) => {
-        allNotebooks.push({ id: doc.id, ...doc.data() });
-    });
-    renderNotebooksShelf();
-});
-
-db.collection("storybooks").orderBy("createdAt", "asc").onSnapshot((snapshot) => {
-    const extraBooks = [];
-    snapshot.forEach((doc) => {
-        extraBooks.push({ id: doc.id, ...doc.data() });
-    });
-    vercelBooks = [...defaultVercelBooks, ...extraBooks];
-    renderVercelBooksShelf();
-});
-
-window.onload = async () => {
-    lucide.createIcons();
-    const urlParams = new URLSearchParams(window.location.search);
-    const sharedEmail = urlParams.get('diary');
-
-    if (sharedEmail) {
-        const doc = await db.collection("notebooks").doc(sharedEmail.toLowerCase()).get();
-        if (doc.exists) {
-            currentUser = doc.data();
-            isReadOnlyViewer = true;
-            openDiaryWorkspace();
-        } else {
-            alert("This diary link is invalid or may have expired.");
-        }
-    }
-};
-
-// --- RENDER UPPER SHELF (PERSONAL NOTEBOOKS) ---
-function renderNotebooksShelf() {
-    const shelf = document.getElementById('notebooksShelf');
-    document.getElementById('totalNotebooksCount').innerText = allNotebooks.length;
-    shelf.innerHTML = '';
-
-    if (allNotebooks.length === 0) {
-        shelf.innerHTML = `<p style="color:var(--accent-soft); font-size:13px; margin:auto 0;">No diaries created yet. Use the <b>'+'</b> button in the bottom corner to add one.</p>`;
-        return;
-    }
-
-    allNotebooks.forEach((book, idx) => {
-        const item = document.createElement('div');
-        item.className = 'shelf-book-item';
-        const heights = [208, 218, 212, 222, 205];
-        item.style.height = `${heights[idx % heights.length]}px`;
-
-        if (book.frontCover) {
-            item.style.backgroundImage = `url('${book.frontCover}')`;
-        } else {
-            item.style.background = spineColors[idx % spineColors.length];
+        :root {
+            --bg-cream: #faf6f2;
+            --primary-dark: #2c1814;
+            --primary-mid: #472721;
+            --accent-rose: #9e4736;
+            --accent-copper: #b85d43;
+            --accent-soft: #e6cbc2;
+            --border-warm: #e4d5ce;
+            --wood-dark: #26120b;
+            --wood-mid: #422116;
+            --wood-light: #633423;
+            --gold-accent: #d4af37;
         }
 
-        item.setAttribute('title', `${book.title} (By ${book.name}) — Locked`);
-        item.innerHTML = `
-            <div class="book-pages-top"></div>
-            ${book.frontCover ? '<div class="spine-overlay-tint"></div>' : ''}
-            <span class="spine-title">${book.title}</span>
-        `;
-
-        item.onclick = () => pullNotebookAndPromptPin(book, item);
-        shelf.appendChild(item);
-    });
-
-    lucide.createIcons();
-}
-
-function pullNotebookAndPromptPin(book, element) {
-    if (activePulledElement) return;
-    activePulledElement = element;
-    element.classList.add('pulling-out');
-
-    setTimeout(() => {
-        promptBookPin(book);
-        element.classList.remove('pulling-out');
-        activePulledElement = null;
-    }, 520);
-}
-
-// --- RENDER LOWER SHELF (VERCEL STORYBOOKS) ---
-function renderVercelBooksShelf() {
-    const shelf = document.getElementById('vercelBooksShelf');
-    document.getElementById('totalVercelBooksCount').innerText = vercelBooks.length;
-    shelf.innerHTML = '';
-
-    const heights = [216, 222, 210, 218, 206];
-
-    vercelBooks.forEach((vBook, idx) => {
-        const item = document.createElement('div');
-        item.className = 'shelf-book-item';
-        item.style.background = vBook.color || spineColors[idx % spineColors.length];
-        item.style.height = `${vBook.height || heights[idx % heights.length]}px`;
-        item.setAttribute('title', `${vBook.title} — Tap to read`);
-
-        item.innerHTML = `
-            <div class="book-pages-top"></div>
-            <span class="spine-title">${vBook.title}</span>
-            <span class="spine-open-badge" title="Read Story Book"><i data-lucide="book-open"></i></span>
-        `;
-
-        item.onclick = () => pullAndOpenVercelBook(vBook, item);
-        shelf.appendChild(item);
-    });
-
-    lucide.createIcons();
-}
-
-function pullAndOpenVercelBook(vBook, element) {
-    if (activePulledElement) return;
-    activePulledElement = element;
-    element.classList.add('pulling-out');
-
-    const iframe = document.getElementById('vercelBookIframe');
-    const extLink = document.getElementById('vercelExternalLink');
-    
-    iframe.src = vBook.vercelUrl;
-    extLink.href = vBook.vercelUrl;
-
-    setTimeout(() => {
-        document.getElementById('libraryScreen').classList.add('hidden');
-        document.getElementById('vercelBookWorkspace').classList.add('active');
-        element.classList.remove('pulling-out');
-        activePulledElement = null;
-        lucide.createIcons();
-    }, 600);
-}
-
-function closeVercelBookWorkspace() {
-    document.getElementById('vercelBookWorkspace').classList.remove('active');
-    document.getElementById('libraryScreen').classList.remove('hidden');
-    document.getElementById('vercelBookIframe').src = "";
-}
-
-// --- ADD NEW VERCEL STORYBOOK MODAL ---
-function openAddStoryModal() {
-    document.getElementById('addStoryModal').classList.add('active');
-}
-
-function closeAddStoryModal() {
-    document.getElementById('addStoryModal').classList.remove('active');
-}
-
-async function saveVercelStoryBook() {
-    const title = document.getElementById('storyTitle').value.trim();
-    const author = document.getElementById('storyAuthor').value.trim() || "Pooja Tamor";
-    let url = document.getElementById('storyUrl').value.trim();
-    const color = document.getElementById('storyColor').value;
-
-    if (!title || !url) {
-        alert("Please enter both Book Title and Vercel URL!");
-        return;
-    }
-
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        url = 'https://' + url;
-    }
-
-    const btn = document.getElementById('saveStoryBtn');
-    btn.innerText = "Adding...";
-    btn.disabled = true;
-
-    try {
-        await db.collection("storybooks").add({
-            title,
-            author,
-            vercelUrl: url,
-            color,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        document.getElementById('storyTitle').value = '';
-        document.getElementById('storyUrl').value = '';
-        closeAddStoryModal();
-    } catch (err) {
-        alert("Error adding book: " + err.message);
-    } finally {
-        btn.innerText = "Add to Shelf";
-        btn.disabled = false;
-    }
-}
-
-// --- HALF-MOON ARC MENU CONTROLS ---
-function toggleArcMenu() {
-    const menu = document.getElementById('arcMenuContainer');
-    const backdrop = document.getElementById('arcBackdrop');
-    const isOpen = menu.classList.toggle('open');
-    backdrop.classList.toggle('open', isOpen);
-}
-
-function closeArcMenu() {
-    document.getElementById('arcMenuContainer').classList.remove('open');
-    document.getElementById('arcBackdrop').classList.remove('open');
-}
-
-function handleArcAction(action) {
-    closeArcMenu();
-    if (action === 'cover') openCoverModal();
-    else if (action === 'add') startLiveOnPageWriting();
-    else if (action === 'exit') backToLibrary();
-}
-
-// --- PIN UNLOCK ---
-function promptBookPin(book) {
-    selectedBookToUnlock = book;
-    document.getElementById('pinModalTitle').innerText = book.title;
-    document.getElementById('pinModalAuthor').innerText = `${book.name} enter PIN `;
-    
-    const lastSeenEl = document.getElementById('lastSeenText');
-    lastSeenEl.innerText = book.lastOpened 
-        ? `Last opened: ${book.lastOpened}` 
-        : `Last opened: Never`;
-
-    document.getElementById('unlockPinInput').value = '';
-    document.getElementById('pinModal').classList.add('active');
-    lucide.createIcons();
-    setTimeout(() => document.getElementById('unlockPinInput').focus(), 100);
-}
-
-function closePinModal() {
-    document.getElementById('pinModal').classList.remove('active');
-    selectedBookToUnlock = null;
-}
-
-async function verifyBookPin() {
-    const enteredPin = document.getElementById('unlockPinInput').value.trim();
-    if (!selectedBookToUnlock) return;
-
-    if (enteredPin === selectedBookToUnlock.pin) {
-        const now = new Date();
-        const dateStr = getShortFormattedDate(now);
-        const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-        const lastOpenedStr = `${dateStr} • ${timeStr}`;
-
-        try {
-            await db.collection("notebooks").doc(selectedBookToUnlock.email).update({
-                lastOpened: lastOpenedStr
-            });
-            selectedBookToUnlock.lastOpened = lastOpenedStr;
-        } catch (err) {
-            console.error("Last seen update failed:", err);
+        * {
+            padding: 0;
+            margin: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
         }
 
-        currentUser = selectedBookToUnlock;
-        isReadOnlyViewer = false;
-        closePinModal();
-        openDiaryWorkspace();
-    } else {
-        alert("Incorrect PIN! Please enter the correct PIN.");
-        document.getElementById('unlockPinInput').value = '';
-    }
-}
-
-document.getElementById('unlockPinInput').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') verifyBookPin();
-});
-
-// --- CREATE NOTEBOOK ---
-function openCreateModal() { document.getElementById('createModal').classList.add('active'); }
-function closeCreateModal() { document.getElementById('createModal').classList.remove('active'); }
-
-function processCoverImage(event, target) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 460;
-            canvas.height = 650;
-            canvas.getContext('2d').drawImage(img, 0, 0, 460, 650);
-
-            const compressed = canvas.toDataURL('image/jpeg', 0.72);
-            if (target === 'front') { regFrontImg = compressed; showMiniPreview('previewRegFront', compressed); }
-            else if (target === 'back') { regBackImg = compressed; showMiniPreview('previewRegBack', compressed); }
-            else if (target === 'editFront') { editFrontImg = compressed; showMiniPreview('previewEditFront', compressed); }
-            else if (target === 'editBack') { editBackImg = compressed; showMiniPreview('previewEditBack', compressed); }
-        };
-        img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-}
-
-function showMiniPreview(id, src) {
-    const el = document.getElementById(id);
-    el.src = src;
-    el.style.display = 'block';
-}
-
-async function createNotebook() {
-    const name = document.getElementById('regName').value.trim();
-    const email = document.getElementById('regEmail').value.trim().toLowerCase();
-    const phone = document.getElementById('regPhone').value.trim();
-    const title = document.getElementById('regTitle').value.trim() || `${name}'s Diary`;
-    const pin = document.getElementById('regPin').value.trim();
-
-    if (!name || !email || !phone || !pin) {
-        alert("Kripya Name, Email, Phone Number aur Secret PIN zaroor bharein!");
-        return;
-    }
-
-    const btn = document.getElementById('createBtn');
-    btn.innerText = "Creating...";
-    btn.disabled = true;
-
-    try {
-        const docRef = db.collection("notebooks").doc(email);
-        const existing = await docRef.get();
-        if (existing.exists) {
-            alert("A notebook linked to this email is already on your shelf!");
-            btn.innerText = "Create & Open";
-            btn.disabled = false;
-            return;
+        body {
+            background: radial-gradient(circle at top, #2c1b17 0%, #160c0a 100%);
+            font-family: 'Lora', serif;
+            color: #f8efe9;
+            min-height: 100vh;
+            width: 100vw;
+            overflow-x: hidden;
+            perspective: 1600px;
         }
 
-        const userData = {
-            name, email, phone, title, pin,
-            frontCover: regFrontImg,
-            backCover: regBackImg,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        };
+        svg.lucide {
+            width: 18px;
+            height: 18px;
+            stroke-width: 2;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
 
-        await docRef.set(userData);
-        currentUser = userData;
-        isReadOnlyViewer = false;
-        closeCreateModal();
-        openDiaryWorkspace();
-    } catch (err) {
-        alert("Error: " + err.message);
-    } finally {
-        btn.innerText = "Create & Open";
-        btn.disabled = false;
-    }
+        /* ==========================================
+           1. MAIN 3D BOOKCASE SCREEN
+           ========================================== */
+        .library-screen {
+            min-height: 100vh;
+            padding: 26px 16px 90px 16px;
+        }
+
+        .library-screen.hidden { display: none; }
+
+        /* ==========================================
+           2. REALISTIC 3D WOODEN BOOKCASE FRAME
+           ========================================== */
+        .bookcase-frame {
+            max-width: 1120px;
+            margin: 15px auto 0 auto;
+            background: linear-gradient(90deg, var(--wood-dark) 0%, var(--wood-mid) 3%, var(--wood-mid) 97%, var(--wood-dark) 100%);
+            border: 16px solid var(--wood-dark);
+            border-radius: 12px 12px 6px 6px;
+            box-shadow: 
+                0 30px 65px rgba(0, 0, 0, 0.9),
+                inset 0 0 45px rgba(0, 0, 0, 0.88);
+            position: relative;
+        }
+
+        .bookcase-frame::before {
+            content: '';
+            position: absolute;
+            top: -28px;
+            left: -24px;
+            right: -24px;
+            height: 15px;
+            background: linear-gradient(180deg, var(--wood-light), var(--wood-dark));
+            border-radius: 6px 6px 0 0;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.75);
+        }
+
+        .shelf-header-strip {
+            background: rgba(18, 9, 6, 0.72);
+            padding: 10px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(230, 203, 194, 0.14);
+        }
+
+        .shelf-header-strip h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 16px;
+            color: var(--accent-soft);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+       .btn-add-story {
+    background: rgb(0 0 0 / 16%);
+    color: #ffffff;
+    border: 1px solid rgb(255 255 255 / 45%);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: 0.2s;
 }
+        .btn-add-story:hover {
+            background: var(--gold-accent);
+            color: #1c0f0c;
+        }
+        .btn-add-story svg.lucide { width: 13px; height: 13px; }
 
-// --- OPEN 3D WORKSPACE ---
-function openDiaryWorkspace() {
-    document.getElementById('libraryScreen').classList.add('hidden');
-    document.getElementById('workspaceWrapper').classList.add('active');
-    closeArcMenu();
+        .shelf-row {
+            position: relative;
+            padding: 32px 26px 0 26px;
+            min-height: 255px;
+            display: flex;
+            align-items: flex-end;
+            gap: 14px;
+            background: linear-gradient(180deg, rgba(8,4,2,0.88) 0%, rgba(25,12,8,0.45) 65%, rgba(0,0,0,0.75) 100%);
+            box-shadow: inset 0 18px 26px -10px rgba(0,0,0,0.95);
+            flex-wrap: wrap;
+        }
 
-    const arcMenu = document.getElementById('arcMenuContainer');
-    const arcAddBtn = document.getElementById('arcAddBtn');
-    const arcChangeBtn = document.getElementById('arcChangeBtn');
+        .shelf-plank {
+            height: 22px;
+            background: linear-gradient(180deg, var(--wood-light) 0%, var(--wood-mid) 45%, var(--wood-dark) 100%);
+            border-top: 2px solid #7d4531;
+            box-shadow: 
+                0 12px 22px rgba(0, 0, 0, 0.85),
+                inset 0 -3px 6px rgba(0,0,0,0.65);
+            position: relative;
+            z-index: 5;
+        }
 
-    if (isReadOnlyViewer) {
-        arcAddBtn.style.display = 'none';
-        arcChangeBtn.style.display = 'none';
-        arcMenu.classList.add('read-only');
-    } else {
-        arcAddBtn.style.display = 'flex';
-        arcChangeBtn.style.display = 'flex';
-        arcMenu.classList.remove('read-only');
-    }
+        .shelf-book-item {
+            width: 56px;
+            height: 215px;
+            border-radius: 3px 6px 6px 3px;
+            position: relative;
+            cursor: pointer;
+            transform-style: preserve-3d;
+            transform-origin: bottom center;
+            transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease;
+            box-shadow: 
+                -3px 0 7px rgba(0,0,0,0.65),
+                inset 3px 0 5px rgba(255,255,255,0.22),
+                inset -3px 0 6px rgba(0,0,0,0.6);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 4px;
+            user-select: none;
+            background-size: cover;
+            background-position: center;
+        }
 
-    if (unsubscribeMoments) unsubscribeMoments();
+        .shelf-book-item::before, .shelf-book-item::after {
+            content: '';
+            width: 100%;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.16);
+            border-top: 1px solid rgba(0,0,0,0.45);
+            border-bottom: 1px solid rgba(0,0,0,0.45);
+            z-index: 2;
+        }
 
-    unsubscribeMoments = db.collection("notebooks").doc(currentUser.email).collection("moments")
-        .orderBy("createdAt", "asc")
-        .onSnapshot((snapshot) => {
-            diaryEntries = [];
-            snapshot.forEach((doc) => diaryEntries.push(doc.data()));
-            if (!isLiveWritingMode) {
-                renderBook();
+        .book-pages-top {
+            position: absolute;
+            top: -5px;
+            left: 3px;
+            right: 3px;
+            height: 5px;
+            background: repeating-linear-gradient(90deg, #f3e9d2 0px, #d8cbb0 2px);
+            border-radius: 2px 2px 0 0;
+            transform: skewX(-25deg);
+            opacity: 0.9;
+        }
+
+        .spine-overlay-tint {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(20,10,8,0.55) 0%, rgba(20,10,8,0.75) 100%);
+            border-radius: inherit;
+            z-index: 1;
+        }
+
+        .spine-title {
+            position: relative;
+            z-index: 2;
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            
+            font-family: 'Cinzel', serif;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 1.3px;
+            color: #fdf5e6;
+            max-height: 138px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .spine-lock-badge {
+            position: relative;
+            z-index: 2;
+            background: var(--accent-rose);
+            color: #fff;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #f7e6e0;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+        }
+
+        .spine-lock-badge svg.lucide {
+            width: 11px;
+            height: 11px;
+        }
+
+        .spine-open-badge {
+            position: relative;
+            z-index: 2;
+            background: rgba(212, 175, 55, 0.95);
+            color: #1c0f0c;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #fff3c4;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+        }
+
+        .spine-open-badge svg.lucide {
+            width: 11px;
+            height: 11px;
+        }
+
+        .shelf-book-item:hover {
+            transform: translateY(-16px) translateZ(35px) rotateX(-8deg) scale(1.04);
+            box-shadow: 
+                0 22px 30px rgba(0,0,0,0.88),
+                inset 3px 0 6px rgba(255,255,255,0.35);
+            z-index: 15;
+        }
+
+        .shelf-book-item.pulling-out {
+            animation: pullBookOut 0.75s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+            z-index: 50;
+        }
+
+        @keyframes pullBookOut {
+            0% {
+                transform: translateY(-16px) translateZ(35px) rotateX(-8deg);
             }
-        });
-}
-
-function backToLibrary() {
-    cancelLiveWriting();
-    closeArcMenu();
-    if (unsubscribeMoments) unsubscribeMoments();
-    currentUser = null;
-    isReadOnlyViewer = false;
-    if (window.location.search) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-    }
-    document.getElementById('workspaceWrapper').classList.remove('active');
-    document.getElementById('libraryScreen').classList.remove('hidden');
-}
-
-// --- RENDER 3D BOOK ---
-function renderBook() {
-    const container = document.getElementById('flip-container');
-    container.innerHTML = '';
-    currentFlipped = 0;
-    timeouts = [];
-
-    const frontStyle = currentUser.frontCover 
-        ? `background-image: url('${currentUser.frontCover}');` 
-        : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
-
-    const backStyle = currentUser.backCover 
-        ? `background-image: url('${currentUser.backCover}');` 
-        : `background: radial-gradient(circle at center, #472721 0%, #1c0f0c 100%);`;
-
-    const frontLeaf = document.createElement('div');
-    frontLeaf.className = 'book';
-    frontLeaf.innerHTML = `
-        <div class="face-front cover-front" style="${frontStyle}">
-            <div class="cover-overlay-box">
-                <div class="cover-title">${currentUser.title}</div>
-                <div class="cover-author">By ${currentUser.name}</div>
-            </div>
-        </div>
-        <div class="face-back" style="justify-content:center; align-items:center; text-align:center;">
-            <p style="font-style:italic; color:#735c56;" class="blogstext">"This notebook belongs to ${currentUser.name}"</p>
-        </div>
-    `;
-    container.appendChild(frontLeaf);
-
-    if (diaryEntries.length === 0) {
-        const emptyLeaf = document.createElement('div');
-        emptyLeaf.className = 'book';
-        emptyLeaf.innerHTML = `
-            <div class="face-front">
-                <div class="dedication-card">
-                    <p class="dedication-owner">Dear ${currentUser.name},</p>
-                    <div class="dedication-divider"></div>
-                    <p class="dedication-msg">
-                        "Share your best, worst, and truest moments with me. I promise to be your closest confidant and keep every memory safe within my pages forever."
-                    </p>
-                </div>
-                <span class="page-num">1</span>
-            </div>
-            <div class="face-back">
-                <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
-                <span class="page-num">2</span>
-            </div>
-        `;
-        container.appendChild(emptyLeaf);
-    } else {
-        for (let i = 0; i < diaryEntries.length; i += 2) {
-            const leaf = document.createElement('div');
-            leaf.className = 'book';
-            const e1 = diaryEntries[i];
-            const e2 = diaryEntries[i + 1];
-
-            const frontHTML = buildPageHTML(e1, i + 1);
-            const backHTML = e2 
-                ? buildPageHTML(e2, i + 2) 
-                : `<div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div><span class="page-num">${i + 2}</span>`;
-
-            leaf.innerHTML = `<div class="face-front">${frontHTML}</div><div class="face-back">${backHTML}</div>`;
-            container.appendChild(leaf);
-        }
-    }
-
-    const backLeaf = document.createElement('div');
-    backLeaf.className = 'book';
-    backLeaf.innerHTML = `
-        <div class="face-front"></div>
-        <div class="face-back cover-back" style="${backStyle}">
-            ${!currentUser.backCover ? '<div style="color:var(--accent-soft); display:flex; gap:10px;"><i data-lucide="sparkles"></i></div>' : ''}
-        </div>
-    `;
-    container.appendChild(backLeaf);
-
-    const maxPages = Math.max(1, diaryEntries.length);
-    document.getElementById('pageInput').max = maxPages;
-    document.getElementById('pageInput').placeholder = `Page 1-${maxPages}`;
-
-    lucide.createIcons();
-    attachFlipEvents();
-    updateCentering();
-}
-
-function getShortFormattedDate(dateObj) {
-    const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-    const dd = String(dateObj.getDate()).padStart(2, '0');
-    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const yyyy = dateObj.getFullYear();
-    return `${dayName}, ${dd}-${mm}-${yyyy}`;
-}
-
-function buildPageHTML(entry, num) {
-    const parsedOldDate = new Date(entry.date);
-    const displayDate = (!isNaN(parsedOldDate) && entry.date && entry.date.includes(',')) 
-        ? getShortFormattedDate(parsedOldDate) 
-        : entry.date;
-
-    const fontFam = entry.fontFamily || "'Caveat', cursive";
-    const inkCol = entry.inkColor || "#222222";
-    const fontSize = fontFam.includes('Lora') ? '15px' : '20px';
-
-    if (entry.richHTML) {
-        return `
-            <div class="entry-date">
-                <span><i data-lucide="calendar"></i> ${displayDate}</span>
-                <span><i data-lucide="clock"></i> ${entry.time}</span>
-            </div>
-            <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
-            <div class="page-scroll-body">
-                <div class="entry-rich-content" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.richHTML}</div>
-            </div>
-            <span class="page-num">${num}</span>
-        `;
-    }
-
-    const photos = (entry.images && entry.images.length > 0)
-        ? entry.images
-        : (entry.image ? [entry.image] : []);
-
-    let photosHTML = '';
-    if (photos.length === 1) {
-        photosHTML = `<div class="polaroid-frame"><img src="${photos[0]}"></div>`;
-    } else if (photos.length > 1) {
-        const items = photos.map(src => `<div class="polaroid-item"><img src="${src}"></div>`).join('');
-        photosHTML = `<div class="polaroid-collage">${items}</div>`;
-    }
-
-    return `
-        <div class="entry-date">
-            <span><i data-lucide="calendar"></i> ${displayDate}</span>
-            <span><i data-lucide="clock"></i> ${entry.time}</span>
-        </div>
-        <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
-        <div class="page-scroll-body">
-            ${photosHTML}
-            <div class="entry-text" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.text}</div>
-        </div>
-        <span class="page-num">${num}</span>
-    `;
-}
-
-function updateAllZIndexes() {
-    const books = document.querySelectorAll('.book');
-    const total = books.length;
-    books.forEach((book, i) => {
-        if (i < currentFlipped) {
-            book.style.zIndex = i + 1;
-        } else {
-            book.style.zIndex = total - i;
-        }
-    });
-}
-
-function attachFlipEvents() {
-    const books = document.querySelectorAll('.book');
-    books.forEach((book, i) => {
-        let startY = 0;
-        let isScrolling = false;
-
-        book.onpointerdown = (e) => {
-            startY = e.clientY;
-            isScrolling = false;
-        };
-
-        book.onpointermove = (e) => {
-            if (Math.abs(e.clientY - startY) > 8) {
-                isScrolling = true;
+            50% {
+                transform: translateY(-42px) translateZ(140px) rotateY(-25deg) rotateX(-5deg) scale(1.16);
             }
-        };
-
-        book.onclick = (e) => {
-            if (isLiveWritingMode) return;
-            if (isScrolling) return;
-            if (i === currentFlipped || i === currentFlipped - 1) flipLeaf(i);
-        };
-    });
-    updateAllZIndexes();
-}
-
-function updateCentering() {
-    const container = document.getElementById('flip-container');
-    const total = document.querySelectorAll('.book').length;
-    if (currentFlipped === 0) container.style.transform = 'translateX(0)';
-    else if (currentFlipped === total) container.style.transform = 'translateX(100%)';
-    else container.style.transform = 'translateX(50%)';
-}
-
-function flipLeaf(index) {
-    const books = document.querySelectorAll('.book');
-    const total = books.length;
-    const book = books[index];
-    const isOpening = (index === currentFlipped);
-
-    if (timeouts[index]) clearTimeout(timeouts[index]);
-    book.style.zIndex = total + 20;
-
-    if (isOpening) {
-        book.style.transform = 'rotateY(-180deg)';
-        currentFlipped++;
-        timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
-    } else {
-        book.style.transform = 'rotateY(0deg)';
-        currentFlipped--;
-        timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
-    }
-    updateCentering();
-}
-
-function goToPage(customPage) {
-    const val = customPage || parseInt(document.getElementById('pageInput').value);
-    if (isNaN(val) || val < 1 || val > diaryEntries.length) {
-        alert(`Enter a valid page number (1–${diaryEntries.length}).`);
-        return;
-    }
-    let target = Math.floor(val / 2) + 1;
-    if (target === currentFlipped) return;
-
-    const steps = Math.abs(target - currentFlipped);
-    const delay = steps > 1 ? 240 : 0;
-    let count = 0;
-
-    const timer = setInterval(() => {
-        if (currentFlipped < target) flipLeaf(currentFlipped);
-        else if (currentFlipped > target) flipLeaf(currentFlipped - 1);
-        else clearInterval(timer);
-        count++;
-        if (count >= steps) clearInterval(timer);
-    }, delay);
-}
-
-// ============================================================
-// 7. CLEAN DIRECT ON-PAGE WRITING LOGIC
-// ============================================================
-// function saveCursorPosition() {
-//     const sel = window.getSelection();
-//     if (sel.rangeCount > 0) {
-//         const range = sel.getRangeAt(0);
-//         const editor = document.getElementById('liveRichEditor');
-//         if (editor && editor.contains(range.commonAncestorContainer)) {
-//             savedEditorRange = range.cloneRange();
-//         }
-//     }
-// }
-
-
-document.addEventListener('selectionchange', () => {
-    const editor = document.getElementById('liveRichEditor');
-    const sel = window.getSelection();
-    if (editor && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        if (editor.contains(range.commonAncestorContainer) && !range.collapsed) {
-            savedEditorRange = range.cloneRange();
-        }
-    }
-});
-
-function saveCursorPosition() {
-    const sel = window.getSelection();
-    if (sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        const editor = document.getElementById('liveRichEditor');
-        if (editor && editor.contains(range.commonAncestorContainer)) {
-            savedEditorRange = range.cloneRange();
-        }
-    }
-}
-
-function startLiveOnPageWriting() {
-    if (isLiveWritingMode) return;
-    isLiveWritingMode = true;
-    momentPhotosBase64 = [];
-    savedEditorRange = null;
-
-    document.getElementById('normalTopBar').classList.add('hidden-while-writing');
-    document.getElementById('arcMenuContainer').classList.add('hidden-while-writing');
-    document.getElementById('liveWriteToolbar').classList.add('active');
-
-    const container = document.getElementById('flip-container');
-    const now = new Date();
-    const dateStr = getShortFormattedDate(now);
-    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const nextPageNum = diaryEntries.length + 1;
-
-    const editorHTML = `
-        <div class="entry-date">
-            <span><i data-lucide="calendar"></i> ${dateStr}</span>
-            <span><i data-lucide="clock"></i> ${timeStr}</span>
-        </div>
-        <input type="text" id="livePageTitle" class="live-title-input" placeholder="Moment Title...">
-        <div id="liveRichEditor" class="live-rich-editor" contenteditable="true" data-placeholder="Write your moment or add photos inline..."></div>
-        <span class="page-num">${nextPageNum} (Editing...)</span>
-    `;
-
-    let targetLeafIndex = 1;
-    const books = document.querySelectorAll('.book');
-
-    if (diaryEntries.length === 0) {
-        const firstInnerLeaf = books[1];
-        const frontFace = firstInnerLeaf.querySelector('.face-front');
-        frontFace.style.justifyContent = 'flex-start';
-        frontFace.style.alignItems = 'stretch';
-        frontFace.style.textAlign = 'left';
-        frontFace.innerHTML = editorHTML;
-        targetLeafIndex = 1;
-    } else if (diaryEntries.length % 2 === 1) {
-        const lastContentLeaf = books[books.length - 2];
-        const backFace = lastContentLeaf.querySelector('.face-back');
-        backFace.style.justifyContent = 'flex-start';
-        backFace.style.alignItems = 'stretch';
-        backFace.style.textAlign = 'left';
-        backFace.innerHTML = editorHTML;
-        targetLeafIndex = books.length - 1;
-    } else {
-        const backCoverLeaf = books[books.length - 1];
-        const newLeaf = document.createElement('div');
-        newLeaf.className = 'book';
-        newLeaf.innerHTML = `
-            <div class="face-front">${editorHTML}</div>
-            <div class="face-back">
-                <div style="margin:auto; text-align:center; color:#9e8b85; font-style:italic;">~ Blank Page ~</div>
-                <span class="page-num">${nextPageNum + 1}</span>
-            </div>
-        `;
-        container.insertBefore(newLeaf, backCoverLeaf);
-        attachFlipEvents();
-        targetLeafIndex = document.querySelectorAll('.book').length - 2;
-    }
-
-    lucide.createIcons();
-
-    const flipToEditor = () => {
-        if (currentFlipped < targetLeafIndex) {
-            flipLeaf(currentFlipped);
-            setTimeout(flipToEditor, 320);
-        } else if (currentFlipped > targetLeafIndex) {
-            flipLeaf(currentFlipped - 1);
-            setTimeout(flipToEditor, 320);
-        } else {
-            setTimeout(() => {
-                const editor = document.getElementById('liveRichEditor');
-                updateLiveOnPageStyle();
-                if (editor) {
-                    editor.focus();
-                    editor.addEventListener('keyup', saveCursorPosition);
-                    editor.addEventListener('mouseup', saveCursorPosition);
-                    editor.addEventListener('input', saveCursorPosition);
-                }
-            }, 550);
-        }
-    };
-
-    flipToEditor();
-}
-
-function updateLiveOnPageStyle() {
-    const font = document.getElementById('liveFontSelect').value;
-    const editor = document.getElementById('liveRichEditor');
-    const titleInput = document.getElementById('livePageTitle');
-
-    if (editor) {
-        editor.style.fontFamily = font;
-        editor.style.fontSize = font.includes('Lora') ? '16px' : '20px';
-        editor.style.color = selectedInk;
-    }
-    if (titleInput) {
-        titleInput.style.fontFamily = font;
-        titleInput.style.color = selectedInk;
-    }
-}
-
-function changeLiveInkColor(color) {
-    selectedInk = color;
-    const wrapper = document.getElementById('inkPickerWrapper');
-    if (wrapper) wrapper.style.backgroundColor = color;
-    updateLiveOnPageStyle();
-}
-
-
-function applyTextHighlight(color) {
-    const editor = document.getElementById('liveRichEditor');
-    const wrapper = document.getElementById('highlighterWrapper');
-    if (wrapper) wrapper.style.backgroundColor = color;
-    if (!editor) return;
-
-    const sel = window.getSelection();
-
-    // Agar mobile color picker khulne se selection hat gayi ho, to saved range wapas lagayein
-    if (savedEditorRange && !savedEditorRange.collapsed) {
-        sel.removeAllRanges();
-        sel.addRange(savedEditorRange);
-    }
-
-    if (sel.rangeCount > 0 && !sel.isCollapsed && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        const range = sel.getRangeAt(0);
-
-        const styledSpan = document.createElement('span');
-        styledSpan.className = 'highlighted-word';
-        styledSpan.style.color = color;
-        styledSpan.style.fontWeight = '700';
-
-        const extracted = range.extractContents();
-        styledSpan.appendChild(extracted);
-        range.insertNode(styledSpan);
-
-        // Cursor ko span ke bahar normal space par le jayein taaki next text normal likha jaye
-        const normalSpace = document.createTextNode('\u200B');
-        styledSpan.after(normalSpace);
-
-        const newRange = document.createRange();
-        newRange.setStartAfter(normalSpace);
-        newRange.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(newRange);
-
-        savedEditorRange = null;
-    }
-}
-
-function cancelLiveWriting() {
-    if (!isLiveWritingMode) return;
-    isLiveWritingMode = false;
-    momentPhotosBase64 = [];
-
-    document.getElementById('liveWriteToolbar').classList.remove('active');
-    document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
-    document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
-
-    renderBook();
-}
-
-function processMomentImages(event) {
-    const files = Array.from(event.target.files);
-    if (!files.length) return;
-
-    const editor = document.getElementById('liveRichEditor');
-    if (!editor) return;
-
-    const currentImagesCount = editor.querySelectorAll('.inline-photo-box').length;
-    const remainingSlots = 4 - currentImagesCount;
-
-    if (remainingSlots <= 0) {
-        alert("Ek page par maximum 4 photos hi add kar sakte hain!");
-        event.target.value = '';
-        return;
-    }
-
-    const selectedFiles = files.slice(0, remainingSlots);
-    selectedFiles.forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const img = new Image();
-            img.onload = function() {
-                const canvas = document.createElement('canvas');
-                const maxW = 380;
-                const scale = Math.min(1, maxW / img.width);
-                canvas.width = img.width * scale;
-                canvas.height = img.height * scale;
-                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-
-                const compressed = canvas.toDataURL('image/jpeg', 0.65);
-                insertInlinePhotoAtCursor(compressed);
-            };
-            img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-    });
-
-    event.target.value = '';
-}
-
-function insertInlinePhotoAtCursor(base64Src) {
-    const editor = document.getElementById('liveRichEditor');
-    if (!editor) return;
-    editor.focus();
-
-    const photoBox = document.createElement('span');
-    photoBox.className = 'inline-photo-box';
-    photoBox.contentEditable = 'false';
-    photoBox.style.width = '115px';
-
-    const imgEl = document.createElement('img');
-    imgEl.src = base64Src;
-
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'inline-photo-remove';
-    removeBtn.innerHTML = '×';
-    removeBtn.onclick = (e) => {
-        e.stopPropagation();
-        photoBox.remove();
-    };
-
-    const resizer = document.createElement('span');
-    resizer.className = 'inline-photo-resizer';
-    resizer.title = 'Drag to resize';
-    resizer.innerHTML = '↘';
-
-   const startResize = (clientX) => {
-        const startX = clientX;
-        const startWidth = photoBox.offsetWidth;
-        const maxEditorWidth = editor.clientWidth - 8;
-
-        const onMove = (moveClientX) => {
-            const newWidth = Math.min(maxEditorWidth, Math.max(60, startWidth + (moveClientX - startX)));
-            photoBox.style.width = `${newWidth}px`;
-        };
-
-        // Mouse / Desktop events
-        const onMouseMove = (e) => onMove(e.clientX);
-        const onMouseUp = () => {
-            window.removeEventListener('mousemove', onMouseMove);
-            window.removeEventListener('mouseup', onMouseUp);
-        };
-
-        // Touch / Mobile events
-        const onTouchMove = (e) => {
-            if (e.touches.length > 0) {
-                e.preventDefault(); // Page scroll rokne ke liye
-                onMove(e.touches[0].clientX);
+            100% {
+                transform: translateY(-85px) translateZ(250px) rotateY(-85deg) scale(1.32);
+                opacity: 0;
             }
-        };
-        const onTouchEnd = () => {
-            window.removeEventListener('touchmove', onTouchMove);
-            window.removeEventListener('touchend', onTouchEnd);
-        };
-
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
-        window.addEventListener('touchmove', onTouchMove, { passive: false });
-        window.addEventListener('touchend', onTouchEnd);
-    };
-
-    // Desktop mouse drag
-    resizer.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        startResize(e.clientX);
-    });
-
-    // Mobile finger drag
-    resizer.addEventListener('touchstart', (e) => {
-        if (e.touches.length > 0) {
-            e.preventDefault();
-            e.stopPropagation();
-            startResize(e.touches[0].clientX);
         }
-    }, { passive: false });
 
-    photoBox.appendChild(imgEl);
-    photoBox.appendChild(removeBtn);
-    photoBox.appendChild(resizer);
+        /* ==========================================
+           3. BOTTOM-RIGHT FLOATING CREATE NOTEBOOK ICON
+           ========================================== */
+        .fab-create-notebook {
+            position: fixed;
+            bottom: 26px;
+            right: 26px;
+            z-index: 900;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: linear-gradient(135deg, var(--accent-copper) 0%, var(--accent-rose) 100%);
+            color: #ffffff;
+            border: 2px solid #f7e6e0;
+            border-radius: 50px;
+            padding: 13px 20px;
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            font-size: 14px;
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
+        }
 
-    const sel = window.getSelection();
-    if (savedEditorRange) {
-        sel.removeAllRanges();
-        sel.addRange(savedEditorRange);
-    }
+        .fab-create-notebook:hover {
+            transform: translateY(-4px) scale(1.04);
+            box-shadow: 0 14px 34px rgba(158, 71, 54, 0.55);
+        }
 
-    if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        const range = sel.getRangeAt(0);
-        range.deleteContents();
-        range.insertNode(photoBox);
+        .fab-create-notebook svg.lucide {
+            width: 21px;
+            height: 21px;
+        }
 
-        const spaceNode = document.createTextNode('\u00A0');
-        photoBox.after(spaceNode);
-        range.setStartAfter(spaceNode);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-    } else {
-        editor.appendChild(photoBox);
-        editor.appendChild(document.createTextNode('\u00A0'));
-    }
+        /* ==========================================
+           4. FULL-SCREEN 3D VERCEL STORYBOOK READER
+           ========================================== */
+        .vercel-book-workspace {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #2e201e 0%, #140d0c 100%);
+            z-index: 2200;
+            overflow: hidden;
+            animation: fadeInBookStage 0.45s ease forwards;
+        }
 
-    saveCursorPosition();
+        .vercel-book-workspace.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        @keyframes fadeInBookStage {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .vercel-book-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: transparent;
+        }
+
+        .vercel-floating-controls {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 2300;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .v-ctrl-btn {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 10px 18px;
+            border-radius: 50px;
+            border: 1.5px solid var(--accent-copper);
+            background: rgba(34, 20, 18, 0.92);
+            color: #fdf8f5;
+            font-family: 'Playfair Display', serif;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            transition: 0.25s;
+        }
+
+        .v-ctrl-btn:hover {
+            background: var(--accent-rose);
+            color: #fff;
+            border-color: #f7e6e0;
+            transform: translateY(-2px);
+        }
+
+        .v-ctrl-btn svg.lucide {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* ==========================================
+           5. MODALS (PIN, CREATE, COVER, ADD STORYBOOK)
+           ========================================== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(22, 11, 9, 0.84);
+            backdrop-filter: blur(6px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            padding: 15px;
+        }
+
+        .modal-overlay.active { display: flex; }
+
+        .modal-box {
+            background: #fdf9f7;
+            width: 100%;
+            max-width: 470px;
+            border-radius: 14px;
+            padding: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+            border: 2px solid var(--accent-copper);
+            color: var(--primary-dark);
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+
+        .modal-box h3 {
+            font-family: 'Playfair Display', serif;
+            margin-bottom: 6px;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--primary-dark);
+        }
+
+        .modal-box h3 svg.lucide {
+            color: var(--accent-rose);
+            width: 20px;
+            height: 20px;
+        }
+
+        .modal-icon-circle {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: #f5e6e1;
+            color: var(--accent-rose);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 10px auto;
+            border: 1.5px solid var(--accent-soft);
+        }
+
+        .modal-icon-circle svg.lucide {
+            width: 24px;
+            height: 24px;
+        }
+
+        .form-group { margin-bottom: 13px; }
+        .form-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: var(--primary-mid); }
+        .size-hint {
+            font-size: 11px;
+            color: var(--accent-rose);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 6px;
+        }
+        .size-hint svg.lucide { width: 13px; height: 13px; }
+
+        .form-control {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d4beb6;
+            border-radius: 8px;
+            background: #ffffff;
+            font-family: 'Lora', serif;
+            font-size: 14px;
+            color: #222;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .form-control:focus {
+            border-color: var(--accent-rose);
+        }
+
+        /* .ink-dot {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: 0.2s;
+            flex-shrink: 0;
+        }
+
+        .ink-dot.active {
+            transform: scale(1.18);
+            border-color: var(--accent-copper);
+            box-shadow: 0 0 0 2px #fff;
+        } */
+
+        .cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .upload-box {
+            border: 1.5px dashed var(--accent-copper);
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+            background: #faf3f0;
+        }
+        .upload-box input[type="file"] { width: 100%; font-size: 11px; margin-top: 5px; }
+        .mini-preview { width: 45px; height: 40px; object-fit: cover; margin: 6px auto 0; border-radius: 3px; border: 1px solid var(--accent-rose); display: none; }
+
+        .btn-custom {
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: none;
+            background: #735c56;
+            color: #fdfbf7;
+            cursor: pointer;
+            font-family: 'Playfair Display', serif;
+            font-size: 14px;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+        .btn-custom:hover { opacity: 0.92; }
+        .btn-custom-primary {
+            background: linear-gradient(135deg, var(--accent-copper) 0%, var(--accent-rose) 100%);
+            color: #ffffff;
+            font-weight: 700;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px; }
+
+        /* ==========================================
+           6. 3D OPEN NOTEBOOK WORKSPACE
+           ========================================== */
+        .workspace-wrapper {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+            background: radial-gradient(circle at center, #2e201e 0%, #140d0c 100%);
+        }
+
+        .workspace-wrapper.active { display: block; }
+
+        .top-bar {
+            position: fixed;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 150;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(34, 20, 18, 0.88);
+            padding: 6px 10px;
+            border-radius: 30px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(230, 203, 194, 0.35);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+            transition: opacity 0.3s, transform 0.3s;
+        }
+
+        .top-bar.hidden-while-writing {
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, -20px);
+        }
+
+        .top-bar input {
+            padding: 5px 10px;
+            border-radius: 20px;
+            border: 1px solid rgba(230, 203, 194, 0.4);
+            background: rgba(253, 249, 247, 0.96);
+            outline: none;
+            width: 92px;
+            font-size: 12px;
+            text-align: center;
+            color: var(--primary-dark);
+            font-family: 'Lora', serif;
+        }
+
+        .top-btn {
+            padding: 5px 14px;
+            border-radius: 20px;
+            border: none;
+            background: linear-gradient(135deg, var(--accent-copper) 0%, var(--accent-rose) 100%);
+            color: #ffffff;
+            cursor: pointer;
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            font-size: 12px;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+
+        /* ==========================================
+           7. CLEAN ON-PAGE WRITING EDITOR
+           ========================================== */
+        .live-write-toolbar {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-120px);
+            z-index: 450;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            background: rgba(34, 20, 18, 0.95);
+            padding: 8px 16px;
+            border-radius: 30px;
+            backdrop-filter: blur(12px);
+            border: 1.5px solid var(--accent-copper);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+            transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+            opacity: 0;
+            pointer-events: none;
+            max-width: 94vw;
+        }
+
+        .live-write-toolbar.active {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .toolbar-select {
+            padding: 5px 10px;
+            border-radius: 20px;
+            border: 1px solid rgba(230, 203, 194, 0.4);
+            background: #fdf9f7;
+            color: var(--primary-dark);
+            font-size: 12px;
+            font-family: 'Lora', serif;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .toolbar-btn-icon {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fdf8f5;
+            border: 1px solid rgba(230, 203, 194, 0.35);
+            border-radius: 20px;
+            padding: 12px 12px;
+            font-size: 12px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+        .live-write-toolbar .top-btn{
+              padding: 11px 12px; 
+        }
+        .toolbar-btn-icon:hover { background: rgba(255, 255, 255, 0.22); }
+        .toolbar-btn-icon svg.lucide { width: 14px; height: 14px; }
+
+        .live-title-input {
+            width: 100%;
+            display: block;
+            text-align: left;
+            background: transparent;
+            border: none;
+            border-bottom: 1.5px dashed rgba(158, 71, 54, 0.5);
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(15px, 1.9vw, 19px);
+            color: var(--primary-dark);
+            font-weight: 700;
+            margin-bottom: 6px;
+            padding: 2px 0;
+            outline: none;
+        }
+        .live-title-input::placeholder { color: rgba(44, 24, 20, 0.4); }
+
+        /* .live-textarea-wrap {
+            position: relative;
+            width: 100%;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 150px;
+        } */
+
+        /* .live-page-textarea {
+            width: 100%;
+            height: 100%;
+            flex: 1;
+            display: block;
+            text-align: left;
+            background: transparent;
+            border: none;
+            resize: none;
+            outline: none;
+            font-size: clamp(17px, 1.6vw, 20px);
+            line-height: 26px;
+            color: #222222;
+            font-family: 'Caveat', cursive;
+            padding: 0;
+            caret-color: var(--accent-rose);
+        } */
+        
+        /* Rich Editable Page Area (Replaces textarea + top photo strip) */
+.live-rich-editor {
+    width: 100%;
+    flex: 1;
+    min-height: 0; /* IMPORTANT: 150px ki jagah 0 karna zaroori hai */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* Mobile smooth scroll */
+    touch-action: pan-y; /* Vertical scroll allow karne ke liye */
+    user-select: text; /* Mobile par typing aur selection smooth rakhne ke liye */
+    -webkit-user-select: text;
+    text-align: left;
+    outline: none;
+    font-size: clamp(17px, 1.6vw, 20px);
+    line-height: 26px;
+    color: #222222;
+    font-family: 'Caveat', cursive;
+    caret-color: var(--accent-rose);
+    word-break: break-word;
+    padding-right: 4px;
+    padding-bottom: 24px; /* Neeche thoda extra space taaki last line dikhe */
 }
 
-async function saveLiveMoment() {
-    const titleEl = document.getElementById('livePageTitle');
-    const editorEl = document.getElementById('liveRichEditor');
-    const title = (titleEl ? titleEl.value.trim() : "") || "Untitled Moment";
-    const selectedFont = document.getElementById('liveFontSelect').value;
+.live-rich-editor:empty::before {
+    content: attr(data-placeholder);
+    color: rgba(115, 92, 86, 0.55);
+    font-style: italic;
+    pointer-events: none;
+}
 
-    if (!editorEl) return;
+.live-rich-editor::-webkit-scrollbar { width: 3px; }
+.live-rich-editor::-webkit-scrollbar-thumb { background: rgba(158, 71, 54, 0.45); border-radius: 3px; }
 
-    const hasText = editorEl.innerText.trim().length > 0;
-    const hasImages = editorEl.querySelectorAll('.inline-photo-box').length > 0;
+/* Inline Floated & Resizable Polaroid Image (In Editor & Saved View) */
+.inline-photo-box {
+    float: left;
+    position: relative;
+    width: 115px; /* Default chhoti width */
+    min-width: 65px;
+    max-width: 100%;
+    margin: 4px 12px 6px 0; /* Right & bottom gap taaki bagal se text clean chale */
+    background: #fff;
+    padding: 4px 4px 10px 4px;
+    border: 1px solid #e6dad5;
+    border-radius: 3px;
+    user-select: none;
+    vertical-align: top;
+}
 
-    if (!hasText && !hasImages) {
-        alert("Page par kuch likho ya kam se kam ek photo select karo!");
-        return;
-    }
+.inline-photo-box img {
+    width: 100%;
+    height: auto;
+    display: block;
+    pointer-events: none;
+    border-radius: 2px;
+}
 
-    const cleanClone = editorEl.cloneNode(true);
-    cleanClone.querySelectorAll('.inline-photo-remove, .inline-photo-resizer').forEach(el => el.remove());
-    cleanClone.querySelectorAll('.inline-photo-box').forEach(box => box.removeAttribute('contenteditable'));
+/* Remove (×) button on editor image */
+.inline-photo-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent-rose);
+    color: #fff;
+    border: 1.5px solid #fff;
+    font-size: 11px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 5;
+}
 
-    const richHTML = cleanClone.innerHTML;
-    const plainText = editorEl.innerText.trim();
+/* Bottom-Right Corner Drag Handle for Resizing */
+.inline-photo-resizer {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 24px;  /* 16px se badhakar 24px kiya */
+    height: 24px; /* 16px se badhakar 24px kiya */
+    background: var(--accent-rose);
+    color: #fff;
+    border-radius: 50%;
+    border: 1.5px solid #fff;
+    cursor: nwse-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    touch-action: none; /* Drag karte waqt page scroll na ho */
+    z-index: 10;
+}
 
-    const btn = document.getElementById('liveSaveBtn');
-    btn.innerText = "Saving...";
-    btn.disabled = true;
+/* Saved Page Flow Container */
+.entry-rich-content {
+    width: 100%;
+    font-size: clamp(15px, 1.6vw, 19px);
+    line-height: 26px;
+    word-break: break-word;
+    text-align: left;
+}
+.entry-rich-content::after,
+.live-rich-editor::after {
+    content: "";
+    display: table;
+    clear: both;
+}
+        
+        
+        .live-page-textarea::placeholder {
+            color: rgba(115, 92, 86, 0.55);
+            font-style: italic;
+        }
 
-    const now = new Date();
-    const dateStr = getShortFormattedDate(now);
-    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        /* .page-photo-strip {
+            width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 6px;
+        } */
+        .page-mini-polaroid {
+            position: relative;
+            width: 48px;
+            height: 48px;
+            background: #fff;
+            padding: 3px 3px 7px 3px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.22);
+            border: 1px solid #e6dad5;
+        }
+        .page-mini-polaroid img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .page-mini-remove {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: var(--accent-rose);
+            color: #fff;
+            border: none;
+            font-size: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
 
-    try {
-        await db.collection("notebooks").doc(currentUser.email).collection("moments").add({
-            date: dateStr,
-            time: timeStr,
-            title: title,
-            richHTML: richHTML,
-            text: plainText,
-            fontFamily: selectedFont,
-            inkColor: selectedInk,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        /* Half-Moon Floating Menu inside Workspace */
+        .arc-menu-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            width: 54px;
+            height: 54px;
+            z-index: 300;
+            transition: opacity 0.3s;
+        }
 
-        isLiveWritingMode = false;
-        momentPhotosBase64 = [];
-        document.getElementById('liveWriteToolbar').classList.remove('active');
-        document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
-        document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
+        .arc-menu-container.hidden-while-writing {
+            opacity: 0;
+            pointer-events: none;
+        }
 
-        setTimeout(() => {
-            renderBook();
-            if (diaryEntries.length > 0) {
-                goToPage(diaryEntries.length);
+        .arc-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 8, 7, 0.32);
+            backdrop-filter: blur(2px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            z-index: 290;
+        }
+        .arc-backdrop.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .arc-main-btn {
+            position: relative;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            border: 2px solid #f7e6e0;
+            background: linear-gradient(135deg, var(--accent-copper) 0%, var(--accent-rose) 100%);
+            color: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 305;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s;
+        }
+
+        .arc-main-btn svg.lucide {
+            width: 24px;
+            height: 24px;
+        }
+
+        .arc-menu-container.open .arc-main-btn {
+            transform: rotate(45deg);
+            background: var(--primary-dark);
+            color: var(--accent-soft);
+            border-color: var(--accent-copper);
+        }
+
+        .arc-item {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            border: 1.5px solid var(--accent-copper);
+            background: var(--primary-dark);
+            color: #fdf8f5;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(0, 0) scale(0.4);
+            transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+                        opacity 0.3s ease,
+                        background 0.2s ease;
+            z-index: 301;
+        }
+
+        .arc-item:hover {
+            background: var(--accent-rose);
+            color: #ffffff;
+            border-color: #f7e6e0;
+        }
+
+        .arc-item::before {
+            content: attr(data-label);
+            position: absolute;
+            right: 54px;
+            background: rgba(34, 20, 18, 0.94);
+            color: #fdf8f5;
+            border: 1px solid rgba(230, 203, 194, 0.4);
+            padding: 4px 11px;
+            border-radius: 20px;
+            font-family: 'Playfair Display', serif;
+            font-size: 11px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(6px);
+            transition: 0.25s ease;
+        }
+
+        .arc-menu-container.open .arc-item::before {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .arc-menu-container.open .arc-item {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .arc-menu-container.open .arc-item.item-change {
+            transform: translate(-12px, -98px) scale(1);
+            transition-delay: 0.03s;
+        }
+
+       .arc-menu-container.open .arc-item.item-add {
+    transform: translate(-58px, -42px) scale(1);
+    transition-delay: 0.09s;
+} 
+
+       .arc-menu-container.open .arc-item.item-exit {
+    transform: translate(-68px, 19px) scale(1);
+    transition-delay: 0.15s;
+}
+
+     .arc-menu-container.open .arc-item.item-change {
+    transform: translate(-2px, -93px) scale(1);
+    transition-delay: 0.03s;
+}
+        .arc-menu-container.read-only.open .arc-item.item-exit {
+            transform: translate(-92px, -24px) scale(1);
+        }
+
+        .book-stage {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100vh;
+            perspective: 1800px;
+            user-select: none;
+        }
+
+        .book-content {
+            width: 32vw;
+            min-width: 280px;
+            max-width: 440px;
+            aspect-ratio: 1 / 1.42;
+            position: relative;
+            transition: transform 1.1s cubic-bezier(0.25, 1, 0.5, 1);
+            transform-style: preserve-3d;
+        }
+
+        .book {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transform-origin: left;
+            cursor: pointer;
+            transition: transform 1.1s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+
+        .face-front, .face-back {
+            width: 100%;
+            height: 100%;
+            background-color: #fbf7f4;
+            background-image: linear-gradient(90deg, rgba(0,0,0,0.06) 0%, transparent 6%, transparent 94%, rgba(0,0,0,0.06) 100%);
+            padding: 24px 20px;
+            position: absolute;
+            top: 0;
+            left: 0;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            text-align: left;
+            border-radius: 2px 8px 8px 2px;
+            color: #2b2b2b;
+            overflow: hidden;
+        }
+
+        .face-front { box-shadow: inset 12px 0px 20px -10px rgba(0,0,0,0.3), 2px 2px 10px rgba(0,0,0,0.2); transform: rotateY(0deg); }
+        .face-back { transform: rotateY(180deg); box-shadow: inset -12px 0px 20px -10px rgba(0,0,0,0.3), -2px 2px 10px rgba(0,0,0,0.2); border-radius: 8px 2px 2px 8px; }
+
+        .cover-front, .cover-back {
+            background-color: var(--primary-dark);
+            background-size: cover;
+            background-position: center;
+            color: var(--accent-soft);
+            border: 2px solid #160b09;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .cover-overlay-box {
+            background: rgba(28, 15, 12, 0.78);
+            backdrop-filter: blur(3px);
+            padding: 20px 18px;
+            border-radius: 8px;
+            border: 1.5px solid var(--accent-copper);
+            width: 90%;
+            display: none;
+        }
+
+        .cover-title { font-family: 'Playfair Display', serif; font-size: clamp(20px, 2.5vw, 30px); font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: var(--accent-soft); margin-bottom: 8px; }
+        .cover-author { font-family: 'Lora', serif; font-style: italic; font-size: clamp(12px, 1.3vw, 15px); color: #fdf8f5; }
+
+        .dedication-card {
+            border: 1.5px dashed rgba(158, 71, 54, 0.45);
+            border-radius: 12px;
+            padding: 20px 16px;
+            background: rgba(255, 255, 255, 0.58);
+            width: 100%;
+            margin: auto 0;
+            text-align: center;
+        }
+        .dedication-owner {
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(13px, 1.4vw, 16px);
+            font-weight: 700;
+            color: var(--primary-dark);
+            margin-bottom: 10px;
+        }
+        .dedication-divider {
+            width: 40px;
+            height: 1.5px;
+            background: var(--accent-rose);
+            margin: 0 auto 12px auto;
+        }
+        .dedication-msg {
+            font-family: 'Caveat', cursive;
+            font-size: clamp(17px, 1.8vw, 21px);
+            line-height: 1.35;
+            color: var(--primary-mid);
+        }
+
+        .entry-date {
+            width: 100%;
+            font-size: 11px;
+            color: var(--accent-rose);
+            font-weight: 600;
+            border-bottom: 1px dashed rgba(158, 71, 54, 0.35);
+            padding-bottom: 4px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .entry-date span {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .entry-date svg.lucide {
+            width: 11px;
+            height: 11px;
+        }
+
+        .entry-title {
+            width: 100%;
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(15px, 1.9vw, 19px);
+            color: var(--primary-dark);
+            margin-bottom: 6px;
+            font-weight: 700;
+            text-align: left;
+        }
+
+        .polaroid-frame {
+            background: #fff;
+            padding: 5px 5px 12px 5px;
+            transform: rotate(-1deg);
+            margin: 4px auto 8px auto;
+            max-width: 82%;
+            border: 1px solid #e6dad5;
+        }
+        .polaroid-frame img {
+            width: 100%;
+            max-height: 125px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .polaroid-collage {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+            margin: 4px 0 8px 0;
+        }
+        .polaroid-collage .polaroid-item {
+            background: #fff;
+            padding: 4px 4px 9px 4px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            border: 1px solid #e6dad5;
+        }
+        .polaroid-collage .polaroid-item:nth-child(odd) { transform: rotate(-1.5deg); }
+        .polaroid-collage .polaroid-item:nth-child(even) { transform: rotate(1.5deg); }
+        .polaroid-collage .polaroid-item img {
+            width: 100%;
+            height: 75px;
+            object-fit: cover;
+            display: block;
+        }
+
+.page-scroll-body {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+    padding-bottom: 18px;
+    display: block; /* flex ki jagah block karna zaroori hai */
+    text-align: left;
+    position: relative;
+    z-index: 5;
+}
+        .page-scroll-body::-webkit-scrollbar { width: 3px; }
+        .page-scroll-body::-webkit-scrollbar-thumb { background: rgba(158, 71, 54, 0.45); border-radius: 3px; }
+
+        .entry-text {
+            width: 100%;
+            font-size: clamp(15px, 1.6vw, 19px);
+            line-height: 26px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            text-align: left;
+        }
+
+        .page-num {
+            width: 100%;
+            font-size: 11px;
+            text-align: center;
+            padding-top: 6px;
+            margin-top: auto;
+            color: #735c56;
+            flex-shrink: 0;
+        }
+
+        .last-seen-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: #f5e6e1;
+    color: var(--accent-rose);
+    border: 1px solid var(--accent-soft);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 9px;
+    font-weight: 600;
+    margin-bottom: 14px;
+}
+.last-seen-pill svg.lucide {
+    width: 12px;
+    height: 12px;
+}
+
+.form-control:focus {
+    color: none;
+    background-color: none;
+    border-color: #d4beb6;
+    outline: 0;
+    box-shadow: none;
+}
+
+.ink-picker-label {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid #f7e6e0;
+    cursor: pointer;
+    background-color: #222222;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+    flex-shrink: 0;
+}
+.ink-picker-label:hover {
+    transform: scale(1.1);
+}
+.ink-picker-label input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+
+/* Highlighter Color Picker Button */
+.highlighter-picker-label {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid #f7e6e0;
+    cursor: pointer;
+    background-color: #e63946;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+    flex-shrink: 0;
+}
+
+.highlighter-picker-label:hover {
+    transform: scale(1.1);
+}
+
+.highlighter-picker-label svg.lucide {
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+}
+
+.highlighter-picker-label input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Smooth Marker Look for Highlighted Words (Editor & Saved Page) */
+.live-rich-editor .highlighted-word,
+.entry-rich-content .highlighted-word {
+    font-weight: 700 !important;
+    background: transparent !important;
+}
+        /* ==========================================
+           8. RESPONSIVE MOBILE VIEW FIXES
+           ========================================== */
+        @media screen and (max-width: 768px) {
+            .shelf-book-item { width: 46px; height: 190px; }
+            .fab-create-notebook span { display: none; }
+            .fab-create-notebook { padding: 15px; border-radius: 50%; }
+
+            /* Clean Compact Mobile Writing Toolbar */
+            .live-write-toolbar {
+                width: 94vw;
+                border-radius: 16px;
+                padding: 8px 10px;
+                gap: 6px;
+                top: 10px;
             }
-        }, 250);
-    } catch (err) {
-        alert("Save Error: " + err.message);
-    } finally {
-        btn.innerHTML = `<i data-lucide="check"></i>`;
-        lucide.createIcons();
-        btn.disabled = false;
+            .toolbar-select {
+                font-size: 11px;
+                padding: 4px 8px;
+                max-width: 115px;
+            }
+            .toolbar-btn-icon {
+                padding: 9px 9px;
+                font-size: 11px;
+            }
+            .live-write-toolbar .top-btn {
+                padding: 9px 9px;
+                font-size: 11px;
+            }
+        }
+
+        @media screen and (max-width: 600px) {
+            .book-stage {
+                align-items: center;
+                padding-top: 55px;
+            }
+            .book-content {
+                width: 47vw;
+                min-width: 155px;
+                aspect-ratio: 1 / 1.55;
+            }
+            .face-front, .face-back {
+                padding: 12px 9px;
+            }
+            .entry-date {
+                font-size: 9px;
+                flex-wrap: wrap;
+                gap: 2px;
+            }
+            .live-title-input, .entry-title {
+                font-size: 14px;
+            }
+            /* .live-page-textarea, .entry-text {
+                font-size: 16px !important;
+                line-height: 1;
+            } */
+
+            .live-rich-editor, .entry-rich-content, .entry-text {
+    font-size: 16px !important;
+    line-height: 1.35;
+}
+            .dedication-msg { font-size: 0.85rem; line-height: 1.15; }
+            .dedication-owner { font-size: 0.78rem; }
+            .dedication-card { padding: 12px 8px; }
+            
+.shelf-book-item {
+    width: 40px;
+    height: 165px !important;
+}
+
+.spine-title {
+    font-size: 0.6rem;
+}
+.shelf-row {
+    min-height: 200px;
+  
+}
+    .fab-create-notebook {
+        padding: 11px;
     }
-}
-
-// --- CHANGE COVER LATER ---
-function openCoverModal() {
-    document.getElementById('editCoverTitle').value = currentUser.title;
-    editFrontImg = currentUser.frontCover || "";
-    editBackImg = currentUser.backCover || "";
-    if (editFrontImg) showMiniPreview('previewEditFront', editFrontImg);
-    if (editBackImg) showMiniPreview('previewEditBack', editBackImg);
-    document.getElementById('coverModal').classList.add('active');
-}
-
-function closeCoverModal() {
-    document.getElementById('coverModal').classList.remove('active');
-}
-
-async function updateDiaryCover() {
-    const newTitle = document.getElementById('editCoverTitle').value.trim() || currentUser.title;
-    const btn = document.getElementById('saveCoverBtn');
-    btn.innerText = "Updating...";
-    btn.disabled = true;
-
-    try {
-        await db.collection("notebooks").doc(currentUser.email).update({
-            title: newTitle,
-            frontCover: editFrontImg,
-            backCover: editBackImg
-        });
-        currentUser.title = newTitle;
-        currentUser.frontCover = editFrontImg;
-        currentUser.backCover = editBackImg;
-        closeCoverModal();
-        renderBook();
-    } catch (err) {
-        alert("Cover Update Error: " + err.message);
-    } finally {
-        btn.innerText = "Update Cover";
-        btn.disabled = false;
+    .blogstext{
+        font-size: 0.9rem;
+        line-height: 1.1;
     }
+    .last-seen-pill {
+    font-size: 8px;
+ 
+}
+.btn-custom {
+    font-size: 10px;
+  
 }
 
-document.getElementById('pageInput').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') goToPage();
-});
+
+        }
+   
