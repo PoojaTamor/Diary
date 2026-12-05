@@ -1036,6 +1036,9 @@
             border-radius: 2px 8px 8px 2px;
             color: #2b2b2b;
             overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
         }
 
         .face-front { box-shadow: inset 12px 0px 20px -10px rgba(0,0,0,0.3), 2px 2px 10px rgba(0,0,0,0.2); transform: rotateY(0deg); }
