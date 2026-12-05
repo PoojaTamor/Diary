@@ -5,23 +5,17 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <title>Diary</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=Homemade+Apple&family=Indie+Flower&family=Kalam:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Pacifico&family=Patrick+Hand&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Sacramento&family=Satisfy&family=Shadows+Into+Light&display=swap" rel="stylesheet">
-    
     <!-- Lucide Icons CDN -->
     <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-
-    <!-- ==========================================
-         1. MAIN 3D WOODEN BOOKCASE VIEW
-         ========================================== -->
+    <!-- ==========================================1. MAIN 3D WOODEN BOOKCASE VIEW ========================================== -->
     <div class="library-screen" id="libraryScreen">
         <main class="bookcase-frame">
             <!-- UPPER SHELF: PIN-LOCKED PERSONAL NOTEBOOKS -->
@@ -49,10 +43,7 @@
             <span>Create Notebook</span>
         </button>
     </div>
-
-    <!-- ==========================================
-         2. VERCEL STORYBOOK DIRECT 3D WORKSPACE
-         ========================================== -->
+    <!-- ==========================================2. VERCEL STORYBOOK DIRECT 3D WORKSPACE================================= -->
     <div class="vercel-book-workspace" id="vercelBookWorkspace">
         <iframe id="vercelBookIframe" class="vercel-book-iframe" src="" allowfullscreen></iframe>
 
@@ -67,10 +58,7 @@
             </button>
         </div>
     </div>
-
-    <!-- ==========================================
-         3. ADD VERCEL STORYBOOK MODAL
-         ========================================== -->
+    <!-- ========================================== 3. ADD VERCEL STORYBOOK MODAL ========================================== -->
     <div class="modal-overlay" id="addStoryModal">
         <div class="modal-box" style="max-width: 420px;">
             <h3><i data-lucide="book-plus"></i> Add Vercel Story Book</h3>
@@ -108,10 +96,7 @@
             </div>
         </div>
     </div>
-
-    <!-- ==========================================
-         4. PIN UNLOCK MODAL (ONLY FOR NOTEBOOKS)
-         ========================================== -->
+    <!-- ========================================== 4. PIN UNLOCK MODAL (ONLY FOR NOTEBOOKS================================= -->
     <div class="modal-overlay" id="pinModal">
         <div class="modal-box" style="max-width: 360px; text-align: center;">
             <div class="modal-icon-circle">
@@ -134,10 +119,7 @@
             </div>
         </div>
     </div>
-
-    <!-- ==========================================
-         5. CREATE NEW NOTEBOOK MODAL
-         ========================================== -->
+    <!-- ========================================== 5. CREATE NEW NOTEBOOK MODAL ========================================== -->
     <div class="modal-overlay" id="createModal">
         <div class="modal-box">
             <h3><i data-lucide="notebook-pen"></i> Create Your Notebook</h3>
@@ -199,10 +181,7 @@
             </div>
         </div>
     </div>
-
-    <!-- ==========================================
-         6. 3D NOTEBOOK WORKSPACE
-         ========================================== -->
+    <!-- ========================================== 6. 3D NOTEBOOK WORKSPACE ========================================== -->
     <div class="workspace-wrapper" id="workspaceWrapper">
         <div class="top-bar" id="normalTopBar">
             <input type="number" id="pageInput" placeholder="Page #" min="1">
@@ -275,10 +254,7 @@
             </button>
         </div>
     </div>
-
-    <!-- ==========================================
-         7. CHANGE COVER MODAL
-         ========================================== -->
+    <!-- ========================================== 7. CHANGE COVER MODAL ========================================== -->
     <div class="modal-overlay" id="coverModal">
         <div class="modal-box">
             <h3><i data-lucide="image"></i> Customize Diary Cover</h3>
@@ -308,19 +284,14 @@
             </div>
         </div>
     </div>
-
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
-</body>
-</html>
-
-<script src="https://unpkg.com/lucide@latest"></script>
-
+    <script src="https://unpkg.com/lucide@latest"></script>
 <!-- 2. Firebase SDKs -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
 <!-- 3. Aapki JS file sabse last mein -->
 <script src="custome.js"></script>
+</body>
+</html>
