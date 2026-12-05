@@ -666,9 +666,12 @@ function attachFlipEvents() {
 function updateCentering() {
     const container = document.getElementById('flip-container');
     const total = document.querySelectorAll('.book').length;
-    if (currentFlipped === 0) container.style.transform = 'translateX(0)';
-    else if (currentFlipped === total) container.style.transform = 'translateX(100%)';
-    else container.style.transform = 'translateX(50%)';
+    const halfWidth = Math.round(container.offsetWidth / 2);
+    const fullWidth = Math.round(container.offsetWidth);
+
+    if (currentFlipped === 0) container.style.transform = 'translateX(0px)';
+    else if (currentFlipped === total) container.style.transform = `translateX(${fullWidth}px)`;
+    else container.style.transform = `translateX(${halfWidth}px)`;
 }
 
 function flipLeaf(index) {
