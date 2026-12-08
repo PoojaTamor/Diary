@@ -527,6 +527,7 @@
             display: none;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             overflow: hidden;
             position: relative;
             background: radial-gradient(circle at center, #2e201e 0%, #140d0c 100%);
@@ -995,6 +996,7 @@
             align-items: center;
             width: 100%;
             height: 100vh;
+            height: 100dvh;
             perspective: 1800px;
             user-select: none;
         }
@@ -1335,6 +1337,8 @@
                 padding: 8px 10px;
                 gap: 6px;
                 top: 10px;
+                top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
             }
             .toolbar-select {
                 font-size: 10px;
