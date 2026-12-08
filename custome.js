@@ -910,8 +910,13 @@ function applyTextHighlight(color) {
 // VOICE TYPING (SPEECH TO TEXT) LOGIC
 // ============================================================
 
+// ============================================================
+// VOICE TYPING (NO DUPLICATE + REAL-TIME FAST)
+// ============================================================
 let speechRecognition = null;
 let isVoiceListening = false;
+let lastFinalChunk = "";
+let lastFinalTime = 0;
 
 function toggleVoiceTyping() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -925,10 +930,12 @@ function toggleVoiceTyping() {
         return;
     }
 
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
     speechRecognition = new SpeechRecognition();
     speechRecognition.lang = 'en-IN';
-    speechRecognition.continuous = true;
-    speechRecognition.interimResults = true; // LIVE typing ke liye TRUE zaroori hai
+    speechRecognition.continuous = !isMobile; // Mobile par false rakhne se duplicate bug khatam ho jata hai
+    speechRecognition.interimResults = true;  // Live fast typing ke liye
 
     const btn = document.getElementById('voiceTypeBtn');
 
@@ -936,7 +943,7 @@ function toggleVoiceTyping() {
         isVoiceListening = true;
         if (btn) {
             btn.classList.add('listening');
-            btn.innerHTML = `<i data-lucide="mic"></i>`; // ON hone par open mic
+            btn.innerHTML = `<i data-lucide="mic"></i>`;
             lucide.createIcons();
         }
     };
@@ -948,9 +955,22 @@ function toggleVoiceTyping() {
         for (let i = event.resultIndex; i < event.results.length; i++) {
             const transcript = event.results[i][0].transcript;
             if (event.results[i].isFinal) {
-                finalTranscript += transcript + ' ';
+                finalTranscript += transcript;
             } else {
                 interimTranscript += transcript;
+            }
+        }
+
+        // Duplicate filter: agar wahi word 1.5 second ke andar dobara aaye to ignore karo
+        const cleanFinal = finalTranscript.trim();
+        const now = Date.now();
+        if (cleanFinal) {
+            if (cleanFinal.toLowerCase() === lastFinalChunk.toLowerCase() && (now - lastFinalTime) < 1500) {
+                finalTranscript = '';
+            } else {
+                lastFinalChunk = cleanFinal;
+                lastFinalTime = now;
+                finalTranscript = cleanFinal + ' ';
             }
         }
 
@@ -966,6 +986,7 @@ function toggleVoiceTyping() {
     };
 
     speechRecognition.onend = () => {
+        // Mobile par har sentence ke baad automatically wapas listen karega
         if (isVoiceListening && isLiveWritingMode) {
             try {
                 speechRecognition.start();
@@ -984,11 +1005,11 @@ function toggleVoiceTyping() {
 
 function stopVoiceTyping() {
     isVoiceListening = false;
+    lastFinalChunk = "";
 
-    // Agar koi interim span bacha ho to usay normal text bana dein
     const interimSpan = document.getElementById('voiceInterimSpan');
     if (interimSpan) {
-        const text = interimSpan.innerText;
+        const text = interimSpan.innerText.trim();
         if (text) {
             interimSpan.replaceWith(document.createTextNode(text + ' '));
         } else {
@@ -1005,9 +1026,63 @@ function stopVoiceTyping() {
     const btn = document.getElementById('voiceTypeBtn');
     if (btn) {
         btn.classList.remove('listening');
-        btn.innerHTML = `<i data-lucide="mic-off"></i>`; // OFF hone par band mic
+        btn.innerHTML = `<i data-lucide="mic-off"></i>`;
         lucide.createIcons();
     }
+}
+
+function updateLiveSpokenText(finalText, interimText) {
+    const editor = document.getElementById('liveRichEditor');
+    if (!editor) return;
+
+    let interimSpan = document.getElementById('voiceInterimSpan');
+
+    if (finalText) {
+        const finalNode = document.createTextNode(finalText);
+        if (interimSpan) {
+            interimSpan.parentNode.insertBefore(finalNode, interimSpan);
+            interimSpan.innerText = '';
+        } else {
+            insertNodeAtCursor(editor, finalNode);
+        }
+    }
+
+    if (interimText) {
+        if (!interimSpan) {
+            interimSpan = document.createElement('span');
+            interimSpan.id = 'voiceInterimSpan';
+            interimSpan.className = 'voice-interim-text';
+            insertNodeAtCursor(editor, interimSpan);
+        }
+        interimSpan.innerText = interimText;
+    } else if (interimSpan) {
+        interimSpan.remove();
+    }
+
+    editor.scrollTop = editor.scrollHeight;
+}
+
+function insertNodeAtCursor(editor, node) {
+    editor.focus();
+    const sel = window.getSelection();
+
+    if (savedEditorRange && editor.contains(savedEditorRange.commonAncestorContainer)) {
+        sel.removeAllRanges();
+        sel.addRange(savedEditorRange);
+    }
+
+    if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    } else {
+        editor.appendChild(node);
+    }
+    saveCursorPosition();
 }
 
 function updateLiveSpokenText(finalText, interimText) {
