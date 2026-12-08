@@ -905,7 +905,125 @@ function applyTextHighlight(color) {
     }
 }
 
+
+// ============================================================
+// VOICE TYPING (SPEECH TO TEXT) LOGIC
+// ============================================================
+let speechRecognition = null;
+let isVoiceListening = false;
+
+function toggleVoiceTyping() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        alert("Aapka browser Voice Typing support nahi karta. Kripya Chrome ya Edge use karein.");
+        return;
+    }
+
+    if (isVoiceListening) {
+        stopVoiceTyping();
+        return;
+    }
+
+    speechRecognition = new SpeechRecognition();
+    speechRecognition.lang = 'en-IN'; // Hinglish/English ke liye best ('hi-IN' Hindi ke liye kar sakte hain)
+    speechRecognition.continuous = true;
+    speechRecognition.interimResults = false;
+
+    const btn = document.getElementById('voiceTypeBtn');
+
+    speechRecognition.onstart = () => {
+        isVoiceListening = true;
+        if (btn) {
+            btn.classList.add('listening');
+            btn.innerHTML = `<i data-lucide="mic-off"></i>`;
+            lucide.createIcons();
+        }
+    };
+
+    speechRecognition.onresult = (event) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            if (event.results[i].isFinal) {
+                finalTranscript += event.results[i][0].transcript + ' ';
+            }
+        }
+        if (finalTranscript.trim()) {
+            insertSpokenText(finalTranscript);
+        }
+    };
+
+    speechRecognition.onerror = (event) => {
+        console.error("Voice Typing Error:", event.error);
+        if (event.error === 'not-allowed') {
+            alert("Microphone permission denied! Browser settings mein mic allow karein.");
+        }
+        stopVoiceTyping();
+    };
+
+    speechRecognition.onend = () => {
+        // Agar user ne khud stop nahi kiya, to thodi der rukne par wapas sunna shuru kare
+        if (isVoiceListening && isLiveWritingMode) {
+            try {
+                speechRecognition.start();
+            } catch (e) {
+                stopVoiceTyping();
+            }
+        }
+    };
+
+    try {
+        speechRecognition.start();
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function stopVoiceTyping() {
+    isVoiceListening = false;
+    if (speechRecognition) {
+        speechRecognition.onend = null;
+        try { speechRecognition.stop(); } catch (e) {}
+        speechRecognition = null;
+    }
+    const btn = document.getElementById('voiceTypeBtn');
+    if (btn) {
+        btn.classList.remove('listening');
+        btn.innerHTML = `<i data-lucide="mic"></i>`;
+        lucide.createIcons();
+    }
+}
+
+function insertSpokenText(text) {
+    const editor = document.getElementById('liveRichEditor');
+    if (!editor) return;
+    editor.focus();
+
+    const sel = window.getSelection();
+    if (savedEditorRange && editor.contains(savedEditorRange.commonAncestorContainer)) {
+        sel.removeAllRanges();
+        sel.addRange(savedEditorRange);
+    }
+
+    if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const textNode = document.createTextNode(text);
+        range.insertNode(textNode);
+        range.setStartAfter(textNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    } else {
+        editor.appendChild(document.createTextNode(text));
+    }
+
+    // Auto-scroll neeche ki taraf taaki naya likha text dikhta rahe
+    editor.scrollTop = editor.scrollHeight;
+    saveCursorPosition();
+}
+
 function cancelLiveWriting() {
+    stopVoiceTyping();
     if (!isLiveWritingMode) return;
     isLiveWritingMode = false;
     momentPhotosBase64 = [];
@@ -1065,6 +1183,7 @@ function insertInlinePhotoAtCursor(base64Src) {
 }
 
 async function saveLiveMoment() {
+    stopVoiceTyping();
     const titleEl = document.getElementById('livePageTitle');
     const editorEl = document.getElementById('liveRichEditor');
     const title = (titleEl ? titleEl.value.trim() : "") || "Untitled Moment";
