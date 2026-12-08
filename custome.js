@@ -909,6 +909,7 @@ function applyTextHighlight(color) {
 // ============================================================
 // VOICE TYPING (SPEECH TO TEXT) LOGIC
 // ============================================================
+
 let speechRecognition = null;
 let isVoiceListening = false;
 
@@ -925,9 +926,9 @@ function toggleVoiceTyping() {
     }
 
     speechRecognition = new SpeechRecognition();
-    speechRecognition.lang = 'en-IN'; // Hinglish/English ke liye best ('hi-IN' Hindi ke liye kar sakte hain)
+    speechRecognition.lang = 'en-IN';
     speechRecognition.continuous = true;
-    speechRecognition.interimResults = false;
+    speechRecognition.interimResults = true; // LIVE typing ke liye TRUE zaroori hai
 
     const btn = document.getElementById('voiceTypeBtn');
 
@@ -935,33 +936,36 @@ function toggleVoiceTyping() {
         isVoiceListening = true;
         if (btn) {
             btn.classList.add('listening');
-            btn.innerHTML = `<i data-lucide="mic-off"></i>`;
+            btn.innerHTML = `<i data-lucide="mic"></i>`; // ON hone par open mic
             lucide.createIcons();
         }
     };
 
     speechRecognition.onresult = (event) => {
         let finalTranscript = '';
+        let interimTranscript = '';
+
         for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
             if (event.results[i].isFinal) {
-                finalTranscript += event.results[i][0].transcript + ' ';
+                finalTranscript += transcript + ' ';
+            } else {
+                interimTranscript += transcript;
             }
         }
-        if (finalTranscript.trim()) {
-            insertSpokenText(finalTranscript);
-        }
+
+        updateLiveSpokenText(finalTranscript, interimTranscript);
     };
 
     speechRecognition.onerror = (event) => {
         console.error("Voice Typing Error:", event.error);
         if (event.error === 'not-allowed') {
             alert("Microphone permission denied! Browser settings mein mic allow karein.");
+            stopVoiceTyping();
         }
-        stopVoiceTyping();
     };
 
     speechRecognition.onend = () => {
-        // Agar user ne khud stop nahi kiya, to thodi der rukne par wapas sunna shuru kare
         if (isVoiceListening && isLiveWritingMode) {
             try {
                 speechRecognition.start();
@@ -980,25 +984,69 @@ function toggleVoiceTyping() {
 
 function stopVoiceTyping() {
     isVoiceListening = false;
+
+    // Agar koi interim span bacha ho to usay normal text bana dein
+    const interimSpan = document.getElementById('voiceInterimSpan');
+    if (interimSpan) {
+        const text = interimSpan.innerText;
+        if (text) {
+            interimSpan.replaceWith(document.createTextNode(text + ' '));
+        } else {
+            interimSpan.remove();
+        }
+    }
+
     if (speechRecognition) {
         speechRecognition.onend = null;
         try { speechRecognition.stop(); } catch (e) {}
         speechRecognition = null;
     }
+
     const btn = document.getElementById('voiceTypeBtn');
     if (btn) {
         btn.classList.remove('listening');
-        btn.innerHTML = `<i data-lucide="mic"></i>`;
+        btn.innerHTML = `<i data-lucide="mic-off"></i>`; // OFF hone par band mic
         lucide.createIcons();
     }
 }
 
-function insertSpokenText(text) {
+function updateLiveSpokenText(finalText, interimText) {
     const editor = document.getElementById('liveRichEditor');
     if (!editor) return;
-    editor.focus();
 
+    let interimSpan = document.getElementById('voiceInterimSpan');
+
+    // 1. Pehle final words ko permanent text banao
+    if (finalText) {
+        const finalNode = document.createTextNode(finalText);
+        if (interimSpan) {
+            interimSpan.parentNode.insertBefore(finalNode, interimSpan);
+            interimSpan.innerText = '';
+        } else {
+            insertNodeAtCursor(editor, finalNode);
+        }
+    }
+
+    // 2. Jo abhi bol rahe ho usay turant live dikhao
+    if (interimText) {
+        if (!interimSpan) {
+            interimSpan = document.createElement('span');
+            interimSpan.id = 'voiceInterimSpan';
+            interimSpan.className = 'voice-interim-text';
+            insertNodeAtCursor(editor, interimSpan);
+        }
+        interimSpan.innerText = interimText;
+    } else if (interimSpan && !interimText) {
+        interimSpan.remove();
+    }
+
+    editor.scrollTop = editor.scrollHeight;
+}
+
+function insertNodeAtCursor(editor, node) {
+    editor.focus();
     const sel = window.getSelection();
+
     if (savedEditorRange && editor.contains(savedEditorRange.commonAncestorContainer)) {
         sel.removeAllRanges();
         sel.addRange(savedEditorRange);
@@ -1007,18 +1055,14 @@ function insertSpokenText(text) {
     if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
         const range = sel.getRangeAt(0);
         range.deleteContents();
-        const textNode = document.createTextNode(text);
-        range.insertNode(textNode);
-        range.setStartAfter(textNode);
+        range.insertNode(node);
+        range.setStartAfter(node);
         range.collapse(true);
         sel.removeAllRanges();
         sel.addRange(range);
     } else {
-        editor.appendChild(document.createTextNode(text));
+        editor.appendChild(node);
     }
-
-    // Auto-scroll neeche ki taraf taaki naya likha text dikhta rahe
-    editor.scrollTop = editor.scrollHeight;
     saveCursorPosition();
 }
 
