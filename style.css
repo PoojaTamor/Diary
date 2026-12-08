@@ -1412,11 +1412,10 @@
     font-size: 10px;
   
 }
-.shelf-book-item { width: 46px; height: 190px; }
+/* .shelf-book-item { width: 46px; height: 190px; }
             .fab-create-notebook span { display: none; }
             .fab-create-notebook { padding: 15px; border-radius: 50%; }
 
-            /* Mobile Writing Toolbar — Bottom Fixed */
             .live-write-toolbar {
                 top: auto;
                 bottom: 14px;
@@ -1441,7 +1440,7 @@
             .live-write-toolbar .top-btn {
                 padding: 9px 9px;
                 font-size: 11px;
-            }
+            } */
 
 
         }
