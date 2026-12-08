@@ -1303,6 +1303,20 @@
     font-weight: 700 !important;
     background: transparent !important;
 }
+
+
+.toolbar-btn-icon.listening {
+    background: #e63946 !important;
+    border-color: #ffffff !important;
+    color: #ffffff !important;
+    animation: micPulse 1.2s infinite;
+}
+
+@keyframes micPulse {
+    0% { box-shadow: 0 0 0 0 rgba(230, 57, 70, 0.7); }
+    70% { box-shadow: 0 0 0 10px rgba(230, 57, 70, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(230, 57, 70, 0); }
+}
         /* ==========================================
            8. RESPONSIVE MOBILE VIEW FIXES
            ========================================== */
