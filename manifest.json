@@ -1,17 +1,18 @@
 {
   "name": "Dusk",
   "short_name": "Dusk",
-  "start_url": "./index.html",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#160c0a",
   "theme_color": "#2c1814",
   "orientation": "portrait",
-"icons": [
-  {
-    "src": "./icon.png",
-    "sizes": "512x512",
-    "type": "image/png",
-    "purpose": "any maskable"
-  }
-]
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
