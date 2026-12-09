@@ -57,6 +57,12 @@ let selectedInk = "#222222";
 let isLiveWritingMode = false;
 let savedEditorRange = null;
 
+// --- NEW FEATURES STATE ---
+let isFlipSoundEnabled = true;
+let selectedMood = '😄 Happy';
+let autoLockMinutes = 2;
+let idleTimeoutId = null;
+
 lucide.createIcons();
 renderVercelBooksShelf();
 
@@ -261,6 +267,7 @@ function handleArcAction(action) {
     closeArcMenu();
     if (action === 'cover') openCoverModal();
     else if (action === 'add') startLiveOnPageWriting();
+    else if (action === 'settings') openSettingsModal();
     else if (action === 'exit') backToLibrary();
 }
 
@@ -381,6 +388,7 @@ async function createNotebook() {
 
         const userData = {
             name, email, phone, title, pin,
+            autoLockMinutes: 2,
             frontCover: regFrontImg,
             backCover: regBackImg,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -408,15 +416,20 @@ function openDiaryWorkspace() {
     const arcMenu = document.getElementById('arcMenuContainer');
     const arcAddBtn = document.getElementById('arcAddBtn');
     const arcChangeBtn = document.getElementById('arcChangeBtn');
+    const arcSettingsBtn = document.getElementById('arcSettingsBtn');
 
     if (isReadOnlyViewer) {
         arcAddBtn.style.display = 'none';
         arcChangeBtn.style.display = 'none';
+        if (arcSettingsBtn) arcSettingsBtn.style.display = 'none';
         arcMenu.classList.add('read-only');
     } else {
         arcAddBtn.style.display = 'flex';
         arcChangeBtn.style.display = 'flex';
+        if (arcSettingsBtn) arcSettingsBtn.style.display = 'flex';
         arcMenu.classList.remove('read-only');
+        autoLockMinutes = currentUser.autoLockMinutes !== undefined ? currentUser.autoLockMinutes : 2;
+        startAutoLockWatcher();
     }
 
     if (unsubscribeMoments) unsubscribeMoments();
@@ -433,8 +446,12 @@ function openDiaryWorkspace() {
 }
 
 function backToLibrary() {
+    stopAutoLockWatcher();
+    stopAllAmbientAudio();
     cancelLiveWriting();
     closeArcMenu();
+    closeAmbientMenu();
+    closeMoodModal();
     if (unsubscribeMoments) unsubscribeMoments();
     currentUser = null;
     isReadOnlyViewer = false;
@@ -549,11 +566,18 @@ function buildPageHTML(entry, num) {
     const inkCol = entry.inkColor || "#222222";
     const fontSize = fontFam.includes('Lora') ? '15px' : '20px';
 
+    const moodHTML = entry.mood
+        ? `<span class="saved-mood-icon" title="${entry.mood}">${entry.mood.split(' ')[0]}</span>`
+        : '';
+
     if (entry.richHTML) {
         return `
             <div class="entry-date">
                 <span><i data-lucide="calendar"></i> ${displayDate}</span>
-                <span><i data-lucide="clock"></i> ${entry.time}</span>
+                <span class="entry-time-mood">
+                    <span><i data-lucide="clock"></i> ${entry.time}</span>
+                    ${moodHTML}
+                </span>
             </div>
             <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
             <div class="page-scroll-body">
@@ -578,7 +602,10 @@ function buildPageHTML(entry, num) {
     return `
         <div class="entry-date">
             <span><i data-lucide="calendar"></i> ${displayDate}</span>
-            <span><i data-lucide="clock"></i> ${entry.time}</span>
+            <span class="entry-time-mood">
+                <span><i data-lucide="clock"></i> ${entry.time}</span>
+                ${moodHTML}
+            </span>
         </div>
         <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
         <div class="page-scroll-body">
@@ -610,14 +637,12 @@ function updateAllZIndexes() {
     });
 }
 
-
 function attachFlipEvents() {
     const books = document.querySelectorAll('.book');
     books.forEach((book, i) => {
         let startY = 0;
         let isScrolling = false;
 
-        // Saved pages ke andar direct mobile touch-scroll fix
         const scrollAreas = book.querySelectorAll('.page-scroll-body');
         scrollAreas.forEach((area) => {
             let touchStartY = 0;
@@ -636,7 +661,7 @@ function attachFlipEvents() {
                     const diff = touchStartY - e.touches[0].clientY;
                     if (Math.abs(diff) > 3) {
                         isScrolling = true;
-                        e.preventDefault(); // 3D browser scroll bug bypass
+                        e.preventDefault();
                         e.stopPropagation();
                         area.scrollTop = startScrollTop + diff;
                     }
@@ -663,6 +688,7 @@ function attachFlipEvents() {
     });
     updateAllZIndexes();
 }
+
 function updateCentering() {
     const container = document.getElementById('flip-container');
     const total = document.querySelectorAll('.book').length;
@@ -675,6 +701,7 @@ function updateCentering() {
 }
 
 function flipLeaf(index) {
+    playPageFlipSound();
     const books = document.querySelectorAll('.book');
     const total = books.length;
     const book = books[index];
@@ -720,18 +747,6 @@ function goToPage(customPage) {
 // ============================================================
 // 7. CLEAN DIRECT ON-PAGE WRITING LOGIC
 // ============================================================
-// function saveCursorPosition() {
-//     const sel = window.getSelection();
-//     if (sel.rangeCount > 0) {
-//         const range = sel.getRangeAt(0);
-//         const editor = document.getElementById('liveRichEditor');
-//         if (editor && editor.contains(range.commonAncestorContainer)) {
-//             savedEditorRange = range.cloneRange();
-//         }
-//     }
-// }
-
-
 document.addEventListener('selectionchange', () => {
     const editor = document.getElementById('liveRichEditor');
     const sel = window.getSelection();
@@ -759,6 +774,8 @@ function startLiveOnPageWriting() {
     isLiveWritingMode = true;
     momentPhotosBase64 = [];
     savedEditorRange = null;
+    selectedMood = '😄 Happy';
+    closeAmbientMenu();
 
     document.getElementById('normalTopBar').classList.add('hidden-while-writing');
     document.getElementById('arcMenuContainer').classList.add('hidden-while-writing');
@@ -773,7 +790,10 @@ function startLiveOnPageWriting() {
     const editorHTML = `
         <div class="entry-date">
             <span><i data-lucide="calendar"></i> ${dateStr}</span>
-            <span><i data-lucide="clock"></i> ${timeStr}</span>
+            <span class="entry-time-mood">
+                <span><i data-lucide="clock"></i> ${timeStr}</span>
+                <button type="button" id="liveMoodBtn" class="mood-trigger-btn" onclick="openMoodModal(event)" title="Select Mood">😄</button>
+            </span>
         </div>
         <input type="text" id="livePageTitle" class="live-title-input" placeholder="Moment Title...">
         <div id="liveRichEditor" class="live-rich-editor" contenteditable="true" data-placeholder="Write your moment or add photos inline..."></div>
@@ -864,7 +884,6 @@ function changeLiveInkColor(color) {
     updateLiveOnPageStyle();
 }
 
-
 function applyTextHighlight(color) {
     const editor = document.getElementById('liveRichEditor');
     const wrapper = document.getElementById('highlighterWrapper');
@@ -873,7 +892,6 @@ function applyTextHighlight(color) {
 
     const sel = window.getSelection();
 
-    // Agar mobile color picker khulne se selection hat gayi ho, to saved range wapas lagayein
     if (savedEditorRange && !savedEditorRange.collapsed) {
         sel.removeAllRanges();
         sel.addRange(savedEditorRange);
@@ -891,7 +909,6 @@ function applyTextHighlight(color) {
         styledSpan.appendChild(extracted);
         range.insertNode(styledSpan);
 
-        // Cursor ko span ke bahar normal space par le jayein taaki next text normal likha jaye
         const normalSpace = document.createTextNode('\u200B');
         styledSpan.after(normalSpace);
 
@@ -904,11 +921,6 @@ function applyTextHighlight(color) {
         savedEditorRange = null;
     }
 }
-
-
-// ============================================================
-// VOICE TYPING (SPEECH TO TEXT) LOGIC
-// ============================================================
 
 // ============================================================
 // VOICE TYPING (NO DUPLICATE + REAL-TIME FAST)
@@ -934,8 +946,8 @@ function toggleVoiceTyping() {
 
     speechRecognition = new SpeechRecognition();
     speechRecognition.lang = 'en-IN';
-    speechRecognition.continuous = !isMobile; // Mobile par false rakhne se duplicate bug khatam ho jata hai
-    speechRecognition.interimResults = true;  // Live fast typing ke liye
+    speechRecognition.continuous = !isMobile;
+    speechRecognition.interimResults = true;
 
     const btn = document.getElementById('voiceTypeBtn');
 
@@ -961,7 +973,6 @@ function toggleVoiceTyping() {
             }
         }
 
-        // Duplicate filter: agar wahi word 1.5 second ke andar dobara aaye to ignore karo
         const cleanFinal = finalTranscript.trim();
         const now = Date.now();
         if (cleanFinal) {
@@ -986,7 +997,6 @@ function toggleVoiceTyping() {
     };
 
     speechRecognition.onend = () => {
-        // Mobile par har sentence ke baad automatically wapas listen karega
         if (isVoiceListening && isLiveWritingMode) {
             try {
                 speechRecognition.start();
@@ -1085,64 +1095,9 @@ function insertNodeAtCursor(editor, node) {
     saveCursorPosition();
 }
 
-function updateLiveSpokenText(finalText, interimText) {
-    const editor = document.getElementById('liveRichEditor');
-    if (!editor) return;
-
-    let interimSpan = document.getElementById('voiceInterimSpan');
-
-    // 1. Pehle final words ko permanent text banao
-    if (finalText) {
-        const finalNode = document.createTextNode(finalText);
-        if (interimSpan) {
-            interimSpan.parentNode.insertBefore(finalNode, interimSpan);
-            interimSpan.innerText = '';
-        } else {
-            insertNodeAtCursor(editor, finalNode);
-        }
-    }
-
-    // 2. Jo abhi bol rahe ho usay turant live dikhao
-    if (interimText) {
-        if (!interimSpan) {
-            interimSpan = document.createElement('span');
-            interimSpan.id = 'voiceInterimSpan';
-            interimSpan.className = 'voice-interim-text';
-            insertNodeAtCursor(editor, interimSpan);
-        }
-        interimSpan.innerText = interimText;
-    } else if (interimSpan && !interimText) {
-        interimSpan.remove();
-    }
-
-    editor.scrollTop = editor.scrollHeight;
-}
-
-function insertNodeAtCursor(editor, node) {
-    editor.focus();
-    const sel = window.getSelection();
-
-    if (savedEditorRange && editor.contains(savedEditorRange.commonAncestorContainer)) {
-        sel.removeAllRanges();
-        sel.addRange(savedEditorRange);
-    }
-
-    if (sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        const range = sel.getRangeAt(0);
-        range.deleteContents();
-        range.insertNode(node);
-        range.setStartAfter(node);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-    } else {
-        editor.appendChild(node);
-    }
-    saveCursorPosition();
-}
-
 function cancelLiveWriting() {
     stopVoiceTyping();
+    closeMoodModal();
     if (!isLiveWritingMode) return;
     isLiveWritingMode = false;
     momentPhotosBase64 = [];
@@ -1221,7 +1176,7 @@ function insertInlinePhotoAtCursor(base64Src) {
     resizer.title = 'Drag to resize';
     resizer.innerHTML = '↘';
 
-   const startResize = (clientX) => {
+    const startResize = (clientX) => {
         const startX = clientX;
         const startWidth = photoBox.offsetWidth;
         const maxEditorWidth = editor.clientWidth - 8;
@@ -1231,17 +1186,15 @@ function insertInlinePhotoAtCursor(base64Src) {
             photoBox.style.width = `${newWidth}px`;
         };
 
-        // Mouse / Desktop events
         const onMouseMove = (e) => onMove(e.clientX);
         const onMouseUp = () => {
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
         };
 
-        // Touch / Mobile events
         const onTouchMove = (e) => {
             if (e.touches.length > 0) {
-                e.preventDefault(); // Page scroll rokne ke liye
+                e.preventDefault();
                 onMove(e.touches[0].clientX);
             }
         };
@@ -1256,14 +1209,12 @@ function insertInlinePhotoAtCursor(base64Src) {
         window.addEventListener('touchend', onTouchEnd);
     };
 
-    // Desktop mouse drag
     resizer.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         startResize(e.clientX);
     });
 
-    // Mobile finger drag
     resizer.addEventListener('touchstart', (e) => {
         if (e.touches.length > 0) {
             e.preventDefault();
@@ -1303,6 +1254,7 @@ function insertInlinePhotoAtCursor(base64Src) {
 
 async function saveLiveMoment() {
     stopVoiceTyping();
+    closeMoodModal();
     const titleEl = document.getElementById('livePageTitle');
     const editorEl = document.getElementById('liveRichEditor');
     const title = (titleEl ? titleEl.value.trim() : "") || "Untitled Moment";
@@ -1338,6 +1290,7 @@ async function saveLiveMoment() {
             date: dateStr,
             time: timeStr,
             title: title,
+            mood: selectedMood,
             richHTML: richHTML,
             text: plainText,
             fontFamily: selectedFont,
@@ -1408,3 +1361,291 @@ async function updateDiaryCover() {
 document.getElementById('pageInput').addEventListener('keypress', (e) => {
     if (e.key === 'Enter') goToPage();
 });
+
+// ============================================================
+// 8. PAGE-FLIP SOUND & SEAMLESS CROSSFADE AMBIENT SOUNDS
+// ============================================================
+const flipAudio = new Audio('./sound/page.mp3');
+flipAudio.volume = 0.65;
+
+const ambientSoundsMap = {
+    off:    { label: 'Off',    icon: 'music',      src: null },
+    rain:   { label: 'Rain',   icon: 'cloud-rain', src: './sound/rain.mp3' },
+    nature: { label: 'Nature', icon: 'trees',      src: './sound/nature.mp3' },
+    fire:   { label: 'Fire',   icon: 'flame',      src: './sound/Fire.mp3' },
+    ocean:  { label: 'Ocean',  icon: 'waves',      src: './sound/Ocean.mp3' },
+    piano:  { label: 'Piano',  icon: 'music-2',    src: './sound/piano.mp3' },
+    chimes: { label: 'Chimes', icon: 'wind',       src: './sound/Chimes.mp3' }
+};
+
+const TARGET_AMBIENT_VOLUME = 0.4;
+let currentAmbientKey = 'off';
+let ambientPlayerA = new Audio();
+let ambientPlayerB = new Audio();
+let activePlayer = ambientPlayerA;
+let nextPlayer = ambientPlayerB;
+let isCrossfading = false;
+let crossfadeTimer = null;
+
+function playPageFlipSound() {
+    if (!isFlipSoundEnabled) return;
+    try {
+        flipAudio.currentTime = 0;
+        flipAudio.play().catch(() => {});
+    } catch (e) {
+        console.warn("Flip sound error:", e);
+    }
+}
+
+function toggleFlipSound() {
+    isFlipSoundEnabled = !isFlipSoundEnabled;
+    const btn = document.getElementById('flipSoundBtn');
+    if (btn) {
+        btn.classList.toggle('muted', !isFlipSoundEnabled);
+        btn.innerHTML = isFlipSoundEnabled
+            ? `<i data-lucide="volume-2"></i>`
+            : `<i data-lucide="volume-x"></i>`;
+        btn.title = isFlipSoundEnabled ? "Page Flip Sound: ON" : "Page Flip Sound: OFF";
+        lucide.createIcons();
+    }
+}
+
+function toggleAmbientMenu(e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById('ambientMenu');
+    if (menu) menu.classList.toggle('open');
+}
+
+function closeAmbientMenu() {
+    const menu = document.getElementById('ambientMenu');
+    if (menu) menu.classList.remove('open');
+}
+
+document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('ambientDropdownWrap');
+    if (wrap && !wrap.contains(e.target)) {
+        closeAmbientMenu();
+    }
+});
+
+function selectAmbientSound(key) {
+    closeAmbientMenu();
+    if (key === currentAmbientKey) {
+        if (key !== 'off') stopAllAmbientAudio();
+        return;
+    }
+
+    stopAllAmbientAudio();
+
+    if (key === 'off' || !ambientSoundsMap[key] || !ambientSoundsMap[key].src) {
+        return;
+    }
+
+    currentAmbientKey = key;
+    const src = ambientSoundsMap[key].src;
+
+    activePlayer = ambientPlayerA;
+    nextPlayer = ambientPlayerB;
+
+    activePlayer.src = src;
+    nextPlayer.src = src;
+    activePlayer.currentTime = 0;
+    activePlayer.volume = TARGET_AMBIENT_VOLUME;
+
+    attachCrossfadeListener(activePlayer);
+    activePlayer.play().catch(() => {});
+    updateAmbientUI();
+}
+
+function attachCrossfadeListener(player) {
+    player.ontimeupdate = () => {
+        if (currentAmbientKey === 'off' || isCrossfading) return;
+        if (!player.duration || isNaN(player.duration)) return;
+
+        const fadeSecs = Math.min(2.0, player.duration * 0.25);
+        const remaining = player.duration - player.currentTime;
+
+        if (remaining <= fadeSecs && remaining > 0) {
+            triggerSeamlessCrossfade(fadeSecs);
+        }
+    };
+}
+
+function triggerSeamlessCrossfade(fadeSecs) {
+    isCrossfading = true;
+    const outgoing = activePlayer;
+    const incoming = nextPlayer;
+
+    incoming.currentTime = 0;
+    incoming.volume = 0;
+    incoming.play().catch(() => {});
+
+    const steps = 25;
+    const stepTime = (fadeSecs * 1000) / steps;
+    let currentStep = 0;
+
+    if (crossfadeTimer) clearInterval(crossfadeTimer);
+    crossfadeTimer = setInterval(() => {
+        currentStep++;
+        const progress = Math.min(1, currentStep / steps);
+
+        outgoing.volume = Math.max(0, TARGET_AMBIENT_VOLUME * (1 - progress));
+        incoming.volume = Math.min(TARGET_AMBIENT_VOLUME, TARGET_AMBIENT_VOLUME * progress);
+
+        if (progress >= 1) {
+            clearInterval(crossfadeTimer);
+            crossfadeTimer = null;
+            outgoing.pause();
+            outgoing.currentTime = 0;
+            outgoing.ontimeupdate = null;
+
+            activePlayer = incoming;
+            nextPlayer = outgoing;
+            isCrossfading = false;
+            attachCrossfadeListener(activePlayer);
+        }
+    }, stepTime);
+}
+
+function stopAllAmbientAudio() {
+    if (crossfadeTimer) {
+        clearInterval(crossfadeTimer);
+        crossfadeTimer = null;
+    }
+    isCrossfading = false;
+
+    [ambientPlayerA, ambientPlayerB].forEach((p) => {
+        p.ontimeupdate = null;
+        p.pause();
+        p.currentTime = 0;
+    });
+
+    currentAmbientKey = 'off';
+    updateAmbientUI();
+}
+
+function updateAmbientUI() {
+    const btn = document.getElementById('ambientMusicBtn');
+    const info = ambientSoundsMap[currentAmbientKey] || ambientSoundsMap.off;
+
+    if (btn) {
+        btn.classList.toggle('active-sound', currentAmbientKey !== 'off');
+        btn.innerHTML = `<i data-lucide="${info.icon}"></i><span id="ambientLabel" class="ambient-label">${info.label}</span>`;
+    }
+
+    document.querySelectorAll('.ambient-option').forEach((opt) => {
+        opt.classList.toggle('active', opt.dataset.sound === currentAmbientKey);
+    });
+
+    lucide.createIcons();
+}
+
+// ============================================================
+// 9. MOOD POPUP PICKER HELPERS
+// ============================================================
+function openMoodModal(e) {
+    if (e) e.stopPropagation();
+    const modal = document.getElementById('moodPickerModal');
+    if (modal) {
+        modal.classList.add('active');
+        lucide.createIcons();
+    }
+}
+
+function closeMoodModal() {
+    const modal = document.getElementById('moodPickerModal');
+    if (modal) modal.classList.remove('active');
+}
+
+function chooseMood(emoji, label) {
+    selectedMood = `${emoji} ${label}`;
+    const btn = document.getElementById('liveMoodBtn');
+    if (btn) {
+        btn.innerText = emoji;
+        btn.title = `Mood: ${label}`;
+    }
+    closeMoodModal();
+}
+
+// ============================================================
+// 10. PIN CHANGE & AUTO-LOCK SETTINGS
+// ============================================================
+function openSettingsModal() {
+    document.getElementById('currentPinInput').value = '';
+    document.getElementById('newPinInput').value = '';
+    document.getElementById('autoLockSelect').value = String(autoLockMinutes);
+    document.getElementById('settingsModal').classList.add('active');
+    lucide.createIcons();
+}
+
+function closeSettingsModal() {
+    document.getElementById('settingsModal').classList.remove('active');
+}
+
+async function saveDiarySettings() {
+    const currentPin = document.getElementById('currentPinInput').value.trim();
+    const newPin = document.getElementById('newPinInput').value.trim();
+    const newLockMins = parseInt(document.getElementById('autoLockSelect').value, 10);
+
+    if (newPin) {
+        if (currentPin !== currentUser.pin) {
+            alert("Current PIN galat hai! PIN change karne ke liye sahi purana PIN daalein.");
+            return;
+        }
+        if (newPin.length < 4) {
+            alert("Naya PIN kam se kam 4 digits ka hona chahiye.");
+            return;
+        }
+    }
+
+    const btn = document.getElementById('saveSettingsBtn');
+    btn.innerText = "Saving...";
+    btn.disabled = true;
+
+    try {
+        const updateData = { autoLockMinutes: newLockMins };
+        if (newPin) updateData.pin = newPin;
+
+        await db.collection("notebooks").doc(currentUser.email).update(updateData);
+
+        if (newPin) currentUser.pin = newPin;
+        currentUser.autoLockMinutes = newLockMins;
+        autoLockMinutes = newLockMins;
+
+        startAutoLockWatcher();
+        closeSettingsModal();
+        alert("Settings successfully save ho gayi!");
+    } catch (err) {
+        alert("Settings update error: " + err.message);
+    } finally {
+        btn.innerText = "Save Settings";
+        btn.disabled = false;
+    }
+}
+
+function resetIdleTimer() {
+    if (idleTimeoutId) clearTimeout(idleTimeoutId);
+    if (!currentUser || isReadOnlyViewer || autoLockMinutes <= 0) return;
+
+    idleTimeoutId = setTimeout(() => {
+        const lockedBook = currentUser;
+        backToLibrary();
+        if (lockedBook) {
+            promptBookPin(lockedBook);
+        }
+    }, autoLockMinutes * 60 * 1000);
+}
+
+const idleEvents = ['mousemove', 'mousedown', 'keypress', 'touchstart', 'scroll'];
+
+function startAutoLockWatcher() {
+    stopAutoLockWatcher();
+    if (autoLockMinutes <= 0) return;
+    idleEvents.forEach(evt => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+}
+
+function stopAutoLockWatcher() {
+    if (idleTimeoutId) clearTimeout(idleTimeoutId);
+    idleEvents.forEach(evt => window.removeEventListener(evt, resetIdleTimer));
+}
