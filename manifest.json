@@ -1,6 +1,6 @@
 {
-  "name": "My 3D Diary",
-  "short_name": "Diary",
+  "name": "Dusk",
+  "short_name": "Dusk",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#160c0a",
