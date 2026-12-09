@@ -183,10 +183,52 @@
     </div>
     <!-- ========================================== 6. 3D NOTEBOOK WORKSPACE ========================================== -->
     <div class="workspace-wrapper" id="workspaceWrapper">
-        <div class="top-bar" id="normalTopBar">
+        <!-- <div class="top-bar" id="normalTopBar">
             <input type="number" id="pageInput" placeholder="Page #" min="1">
             <button class="top-btn" onclick="goToPage()">Go</button>
+        </div> -->
+<div class="top-bar" id="normalTopBar">
+    <input type="number" id="pageInput" placeholder="Page #" min="1">
+    <button class="top-btn" onclick="goToPage()">Go</button>
+    <div class="top-bar-divider"></div>
+
+    <!-- Page-Flip Sound Mute/Unmute -->
+    <button class="top-icon-btn" id="flipSoundBtn" onclick="toggleFlipSound()" title="Page Flip Sound: ON">
+        <i data-lucide="volume-2"></i>
+    </button>
+
+    <!-- Ambient Sound Dropdown List -->
+    <div class="ambient-dropdown-wrap" id="ambientDropdownWrap">
+        <button class="top-icon-btn" id="ambientMusicBtn" onclick="toggleAmbientMenu(event)" title="Choose Background Sound">
+            <i data-lucide="music"></i>
+            <span id="ambientLabel" class="ambient-label">Off</span>
+        </button>
+
+        <div class="ambient-menu" id="ambientMenu">
+            <button type="button" class="ambient-option active" data-sound="off" onclick="selectAmbientSound('off')">
+                <i data-lucide="volume-x"></i> Off (Mute)
+            </button>
+            <button type="button" class="ambient-option" data-sound="rain" onclick="selectAmbientSound('rain')">
+                <i data-lucide="cloud-rain"></i> Rain
+            </button>
+            <button type="button" class="ambient-option" data-sound="nature" onclick="selectAmbientSound('nature')">
+                <i data-lucide="trees"></i> Nature
+            </button>
+            <button type="button" class="ambient-option" data-sound="fire" onclick="selectAmbientSound('fire')">
+                <i data-lucide="flame"></i> Fire
+            </button>
+            <button type="button" class="ambient-option" data-sound="ocean" onclick="selectAmbientSound('ocean')">
+                <i data-lucide="waves"></i> Ocean
+            </button>
+            <button type="button" class="ambient-option" data-sound="piano" onclick="selectAmbientSound('piano')">
+                <i data-lucide="music-2"></i> Piano
+            </button>
+            <button type="button" class="ambient-option" data-sound="chimes" onclick="selectAmbientSound('chimes')">
+                <i data-lucide="wind"></i> Chimes
+            </button>
         </div>
+    </div>
+</div>
 
         <div class="live-write-toolbar" id="liveWriteToolbar">
             <select id="liveFontSelect" class="toolbar-select" onchange="updateLiveOnPageStyle()">
@@ -251,6 +293,9 @@
             <button class="arc-item item-exit" id="arcExitBtn" data-label="Exit Diary" onclick="handleArcAction('exit')" title="Exit to Bookcase">
                 <i data-lucide="log-out"></i>
             </button>
+            <button class="arc-item item-settings" id="arcSettingsBtn" data-label="PIN & Lock" onclick="handleArcAction('settings')" title="PIN & Auto-Lock Settings">
+    <i data-lucide="settings"></i>
+</button>
 
             <button class="arc-main-btn" id="arcMainBtn" onclick="toggleArcMenu()" title="Menu">
                 <i data-lucide="plus"></i>
@@ -287,6 +332,85 @@
             </div>
         </div>
     </div>
+
+
+    <!-- ========================================== 8. SETTINGS MODAL (PIN CHANGE & AUTO-LOCK) ========================================== -->
+<div class="modal-overlay" id="settingsModal">
+    <div class="modal-box" style="max-width: 400px;">
+        <h3><i data-lucide="shield-check"></i> Diary Security & Settings</h3>
+        <p style="font-size:12px; color:#735c56; margin-bottom:14px;">Update your PIN and set the Auto-Lock timer</p>
+
+        <div class="form-group">
+            <label>Current PIN (To verify)</label>
+            <input type="password" id="currentPinInput" class="form-control" maxlength="6" placeholder="Enter current PIN">
+        </div>
+
+        <div class="form-group">
+            <label>New PIN (4–6 Digits, optional)</label>
+            <input type="password" id="newPinInput" class="form-control" maxlength="6" placeholder="Enter new PIN (leave blank to keep current)">
+        </div>
+
+        <div class="form-group">
+            <label>Auto-Lock Idle Timer</label>
+            <select id="autoLockSelect" class="form-control">
+                <option value="0">Off (Disabled)</option>
+                <option value="2">2 Minutes (Recommended)</option>
+                <option value="3">3 Minutes</option>
+                <option value="5">5 Minutes</option>
+            </select>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-custom" onclick="closeSettingsModal()">Cancel</button>
+            <button class="btn-custom btn-custom-primary" id="saveSettingsBtn" onclick="saveDiarySettings()">Save Settings</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== 9. MOOD PICKER POPUP MODAL ========================================== -->
+<div class="modal-overlay" id="moodPickerModal" onclick="if(event.target === this) closeMoodModal()">
+    <div class="modal-box" style="max-width: 340px; text-align: center;">
+        <h3 style="justify-content:center; margin-bottom:14px;">
+            <i data-lucide="sparkles"></i> How are you feeling?
+        </h3>
+
+        <div class="mood-popup-grid">
+            <button type="button" class="mood-option-card" onclick="chooseMood('😄', 'Happy')">
+                <span class="mood-emoji">😄</span>
+                <span>Happy</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('😔', 'Sad')">
+                <span class="mood-emoji">😔</span>
+                <span>Sad</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('🤩', 'Excited')">
+                <span class="mood-emoji">🤩</span>
+                <span>Excited</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('😭', 'Cried')">
+                <span class="mood-emoji">😭</span>
+                <span>Cried</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('🥹', 'Emotional')">
+                <span class="mood-emoji">🥹</span>
+                <span>Emotional</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('🥰', 'Love')">
+                <span class="mood-emoji">🥰</span>
+                <span>Love</span>
+            </button>
+            <button type="button" class="mood-option-card" onclick="chooseMood('😍', 'Romantic')">
+                <span class="mood-emoji">😍</span>
+                <span>Romantic</span>
+            </button>
+        </div>
+
+        <div class="modal-actions" style="justify-content:center; margin-top:16px;">
+            <button class="btn-custom" onclick="closeMoodModal()">Close</button>
+        </div>
+    </div>
+</div>
+
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
