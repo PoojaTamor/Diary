@@ -1550,6 +1550,91 @@ function selectAmbientSound(key) {
     attachCrossfadeListener(activePlayer);
     activePlayer.play().catch(() => {});
 }
+
+
+function attachCrossfadeListener(player) {
+    player.ontimeupdate = () => {
+        if (currentAmbientKey === 'off' || isCrossfading) return;
+        if (!player.duration || isNaN(player.duration)) return;
+
+        const fadeSecs = Math.min(2.0, player.duration * 0.25);
+        const remaining = player.duration - player.currentTime;
+
+        if (remaining <= fadeSecs && remaining > 0) {
+            triggerSeamlessCrossfade(fadeSecs);
+        }
+    };
+}
+
+function triggerSeamlessCrossfade(fadeSecs) {
+    isCrossfading = true;
+    const outgoing = activePlayer;
+    const incoming = nextPlayer;
+
+    incoming.currentTime = 0;
+    incoming.volume = 0;
+    incoming.play().catch(() => {});
+
+    const steps = 25;
+    const stepTime = (fadeSecs * 1000) / steps;
+    let currentStep = 0;
+
+    if (crossfadeTimer) clearInterval(crossfadeTimer);
+    crossfadeTimer = setInterval(() => {
+        currentStep++;
+        const progress = Math.min(1, currentStep / steps);
+
+        outgoing.volume = Math.max(0, TARGET_AMBIENT_VOLUME * (1 - progress));
+        incoming.volume = Math.min(TARGET_AMBIENT_VOLUME, TARGET_AMBIENT_VOLUME * progress);
+
+        if (progress >= 1) {
+            clearInterval(crossfadeTimer);
+            crossfadeTimer = null;
+            outgoing.pause();
+            outgoing.currentTime = 0;
+            outgoing.ontimeupdate = null;
+
+            activePlayer = incoming;
+            nextPlayer = outgoing;
+            isCrossfading = false;
+            attachCrossfadeListener(activePlayer);
+        }
+    }, stepTime);
+}
+
+function stopAllAmbientAudio() {
+    if (crossfadeTimer) {
+        clearInterval(crossfadeTimer);
+        crossfadeTimer = null;
+    }
+    isCrossfading = false;
+
+    [ambientPlayerA, ambientPlayerB].forEach((p) => {
+        p.ontimeupdate = null;
+        p.pause();
+        p.currentTime = 0;
+    });
+
+    currentAmbientKey = 'off';
+    updateAmbientUI();
+    syncAtmosphereWithSound('off');
+}
+
+function updateAmbientUI() {
+    const btn = document.getElementById('ambientMusicBtn');
+    const info = ambientSoundsMap[currentAmbientKey] || ambientSoundsMap.off;
+
+    if (btn) {
+        btn.classList.toggle('active-sound', currentAmbientKey !== 'off');
+        btn.innerHTML = `<i data-lucide="${info.icon}"></i><span id="ambientLabel" class="ambient-label">${info.label}</span>`;
+    }
+
+    document.querySelectorAll('.ambient-option').forEach((opt) => {
+        opt.classList.toggle('active', opt.dataset.sound === currentAmbientKey);
+    });
+
+    lucide.createIcons();
+}
 // ============================================================
 // 9. MOOD POPUP PICKER HELPERS
 // ============================================================
