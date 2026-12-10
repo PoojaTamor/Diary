@@ -26,7 +26,7 @@ body {
     min-height: 100vh;
     width: 100vw;
     overflow-x: hidden;
-    perspective: 1600px;
+  
 }
 
 svg.lucide {
@@ -1214,6 +1214,9 @@ svg.lucide {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: auto;
 }
 
 .face-front {
@@ -1483,6 +1486,582 @@ svg.lucide {
     line-height: 1.1;
 }
 
+#atmosphereCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.book-stage {
+    position: relative;
+    z-index: 10;
+}
+
+/* Cozy Night Lamp Mode */
+.night-lamp-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    background: radial-gradient(circle at 50% 48%, rgba(255, 183, 77, 0.22) 0%, rgba(180, 95, 20, 0.08) 38%, rgba(5, 2, 1, 0.88) 78%);
+}
+
+.workspace-wrapper.night-lamp-mode {
+    background: #080403 !important;
+}
+
+.workspace-wrapper.night-lamp-mode .night-lamp-glow {
+    opacity: 1;
+}
+
+.workspace-wrapper.night-lamp-mode .face-front,
+.workspace-wrapper.night-lamp-mode .face-back {
+    background-color: #f4e6d2;
+    box-shadow: 0 0 45px rgba(255, 174, 66, 0.25), inset 12px 0px 20px -10px rgba(0, 0, 0, 0.35);
+}
+
+.toolbar-btn-icon.active-tool {
+    background: linear-gradient(135deg, var(--accent-copper), var(--accent-rose));
+    border-color: #f7e6e0;
+    color: #fff;
+}
+
+/* Photo Filters (Tap ✨ button on photo) */
+.inline-photo-filter-btn {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--primary-dark);
+    color: #ffd166;
+    border: 1.5px solid #fff;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 6;
+}
+
+.inline-photo-box[data-filter="vintage"] img {
+    filter: sepia(0.35) contrast(1.08) brightness(0.96) saturate(1.2);
+}
+
+.inline-photo-box[data-filter="sepia"] img {
+    filter: sepia(0.85) contrast(1.05);
+}
+
+.inline-photo-box[data-filter="bw"] img {
+    filter: grayscale(1) contrast(1.15);
+}
+
+/* Voice Note Cassette Sticker */
+.voice-sticker-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #3b231e, #241310);
+    color: #fdf5e6;
+    border: 1.5px solid var(--accent-copper);
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-family: 'Lora', serif;
+    cursor: pointer;
+    margin-bottom: 6px;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s;
+    width: fit-content;
+}
+
+.voice-sticker-bar:hover {
+    transform: scale(1.03);
+}
+
+.voice-sticker-bar.playing {
+    background: linear-gradient(135deg, var(--accent-copper), var(--accent-rose));
+    animation: micPulse 1.4s infinite;
+}
+
+.voice-sticker-bar svg.lucide {
+    width: 13px;
+    height: 13px;
+}
+
+/* Tucked-in Mini Envelope (Bottom-Right Corner of Page) */
+/* .page-envelope-btn {
+    position: absolute;
+    bottom: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #fff3e6;
+    border: 1.5px dashed var(--accent-rose);
+    color: var(--accent-rose);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+    z-index: 15;
+    transition: transform 0.25s;
+}
+
+.page-envelope-btn:hover {
+    transform: scale(1.14) rotate(-8deg);
+    background: var(--accent-rose);
+    color: #fff;
+}
+
+.page-envelope-btn svg.lucide {
+    width: 14px;
+    height: 14px;
+}
+
+.secret-note-paper {
+    background: #fffaf0;
+    border: 1.5px dashed var(--accent-copper);
+    border-radius: 10px;
+    padding: 16px;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    line-height: 1.4;
+    color: var(--primary-dark);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 50vh;
+    overflow-y: auto;
+} */
+
+
+/* ==========================================
+   12. OVERHEAD LAMP, RECORDER & VINTAGE ENVELOPE
+   ========================================== */
+
+/* Background Atmosphere Canvas */
+#atmosphereCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.book-stage {
+    position: relative;
+    z-index: 10;
+}
+
+/* REAL OVERHEAD NIGHT LAMP (Light falls ON TOP of cover & pages) */
+.night-lamp-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 120; /* Book ke UPAR aayega, toolbar (150+) ke neeche */
+    opacity: 0;
+    transition: opacity 0.65s ease;
+    background:
+        radial-gradient(ellipse 46% 52% at 50% 48%,
+            rgba(255, 204, 112, 0.24) 0%,
+            rgba(255, 168, 65, 0.10) 42%,
+            rgba(12, 6, 3, 0.62) 74%,
+            rgba(4, 2, 1, 0.92) 100%);
+}
+
+.workspace-wrapper.night-lamp-mode {
+    background: #070302 !important;
+}
+
+.workspace-wrapper.night-lamp-mode .night-lamp-glow {
+    opacity: 1;
+}
+
+.workspace-wrapper.night-lamp-mode .face-front,
+.workspace-wrapper.night-lamp-mode .face-back {
+    background-color: #f3e4cc;
+    /* box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85) !important; */
+}
+
+.toolbar-btn-icon.active-tool {
+    background: linear-gradient(135deg, var(--accent-copper), var(--accent-rose));
+    border-color: #f7e6e0;
+    color: #fff;
+}
+
+/* Photo Filters */
+.inline-photo-filter-btn {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--primary-dark);
+    color: #ffd166;
+    border: 1.5px solid #fff;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 6;
+}
+
+.inline-photo-box[data-filter="vintage"] img { filter: sepia(0.35) contrast(1.08) brightness(0.96) saturate(1.2); }
+.inline-photo-box[data-filter="sepia"] img   { filter: sepia(0.85) contrast(1.05); }
+.inline-photo-box[data-filter="bw"] img      { filter: grayscale(1) contrast(1.15); }
+
+/* RETRO CASSETTE / VOICE RECORDER STICKER */
+.voice-recorder-sticker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(145deg, #2d1a16, #1a0d0b);
+    border: 1.5px solid #b85d43;
+    border-radius: 10px;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+    color: #fdf5e6;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transition: transform 0.2s, border-color 0.2s;
+    max-width: 100%;
+}
+
+.voice-recorder-sticker:hover {
+    transform: translateY(-1px);
+    border-color: #e6cbc2;
+}
+
+.rec-play-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent-copper), var(--accent-rose));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.rec-play-circle svg.lucide {
+    width: 12px;
+    height: 12px;
+    color: #fff;
+}
+
+.rec-reels-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.45);
+    padding: 3px 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(230, 203, 194, 0.2);
+}
+
+.reel-wheel {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px dashed #e6cbc2;
+    display: inline-block;
+}
+
+.voice-recorder-sticker.playing .reel-wheel {
+    animation: spinReel 1.4s linear infinite;
+    border-color: #ffd166;
+}
+
+@keyframes spinReel {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.rec-wave-bars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 14px;
+}
+
+.rec-wave-bars i {
+    display: block;
+    width: 2.5px;
+    height: 4px;
+    background: #e6cbc2;
+    border-radius: 2px;
+    transition: height 0.2s;
+}
+
+.voice-recorder-sticker.playing .rec-wave-bars i {
+    background: #ffd166;
+    animation: waveBounce 0.7s ease-in-out infinite alternate;
+}
+
+.voice-recorder-sticker.playing .rec-wave-bars i:nth-child(2) { animation-delay: 0.15s; }
+.voice-recorder-sticker.playing .rec-wave-bars i:nth-child(3) { animation-delay: 0.3s; }
+.voice-recorder-sticker.playing .rec-wave-bars i:nth-child(4) { animation-delay: 0.45s; }
+
+@keyframes waveBounce {
+    from { height: 3px; }
+    to { height: 14px; }
+}
+
+.rec-label {
+    font-family: 'Lora', serif;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+/* TUCKED-IN MINI ENVELOPE BUTTON ON PAGE */
+.page-envelope-btn {
+    position: absolute;
+    bottom: 14px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #f6e7d2;
+    border: 1.5px dashed var(--accent-rose);
+    color: var(--accent-rose);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+    z-index: 15;
+    transition: transform 0.25s;
+}
+
+.page-envelope-btn:hover {
+    transform: scale(1.14) rotate(-8deg);
+    background: var(--accent-rose);
+    color: #fff;
+}
+
+.page-envelope-btn svg.lucide { width: 15px; height: 15px; }
+
+/* REAL ANIMATED VINTAGE ENVELOPE & SLIDING PAPER MODAL */
+.env-modal-overlay {
+    perspective: 1200px;
+}
+
+.env-scene {
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding-top: 120px; /* Upar paper nikalne ki jagah */
+}
+
+.env-wrapper {
+    position: relative;
+    width: 310px;
+    height: 205px;
+    background: #c8a982;
+    border-radius: 6px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.75);
+    transform-style: preserve-3d;
+}
+
+.env-back {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #b8956a, #a68256);
+    border-radius: 6px;
+    z-index: 1;
+}
+
+/* Vintage Parchment Paper inside Envelope */
+.env-letter {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    height: 185px;
+    background:
+        radial-gradient(circle at top left, rgba(255, 250, 235, 0.9), rgba(235, 214, 178, 0.96)),
+        #efe0c4;
+    border: 1.5px solid #c9aa7c;
+    border-radius: 4px;
+    padding: 14px 14px 12px 14px;
+    z-index: 2;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 0 24px rgba(158, 110, 58, 0.22);
+    transform: translateY(0) scale(0.95);
+    opacity: 0;
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.15s,
+                height 0.55s ease 0.15s,
+                opacity 0.35s ease 0.1s;
+    display: flex;
+    flex-direction: column;
+    color: #3a2318;
+}
+
+.env-wrapper.is-open .env-letter {
+    transform: translateY(-125px) scale(1);
+    height: 270px;
+    opacity: 1;
+    z-index: 6;
+}
+
+.env-letter-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px dashed rgba(130, 82, 42, 0.45);
+    padding-bottom: 5px;
+    margin-bottom: 8px;
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #5c331c;
+}
+
+.env-letter-header svg.lucide { width: 13px; height: 13px; }
+.env-letter-date { font-size: 10px; font-weight: 500; opacity: 0.8; }
+
+.env-letter-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.env-textarea {
+    width: 100%;
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    font-family: 'Caveat', cursive;
+    font-size: 20px;
+    line-height: 1.35;
+    color: #2f1b12;
+}
+
+.env-read-text {
+    flex: 1;
+    overflow-y: auto;
+    font-family: 'Caveat', cursive;
+    font-size: 21px;
+    line-height: 1.35;
+    color: #2f1b12;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding-right: 4px;
+}
+
+.env-letter-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(130, 82, 42, 0.3);
+}
+
+.env-btn {
+    padding: 5px 14px;
+    border-radius: 20px;
+    border: none;
+    font-family: 'Playfair Display', serif;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.env-btn-clear {
+    background: rgba(115, 92, 86, 0.22);
+    color: #4a2d20;
+}
+
+.env-btn-done {
+    background: linear-gradient(135deg, #9e4736, #6e2a1e);
+    color: #fff8f0;
+    box-shadow: 0 3px 8px rgba(110, 42, 30, 0.35);
+}
+
+/* Front Pocket & Wax Seal */
+.env-pocket {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.env-pocket::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(160deg, #d8bc96 0%, #c19f74 100%);
+    clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
+    box-shadow: inset 0 -10px 20px rgba(0, 0, 0, 0.15);
+}
+
+.env-wax-seal {
+    position: absolute;
+    left: 50%;
+    top: 52%;
+    transform: translate(-50%, -50%);
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #b83b2c, #6e1810);
+    color: #f6d7b0;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+    z-index: 5;
+    transition: opacity 0.3s ease;
+}
+
+.env-wrapper.is-open .env-wax-seal {
+    opacity: 0.35;
+}
+
+/* Top Folding Flap */
+.env-flap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 112px;
+    background: linear-gradient(180deg, #e2c8a4, #cba97d);
+    clip-path: polygon(0 0, 50% 100%, 100% 0);
+    transform-origin: top center;
+    transform: rotateX(0deg);
+    transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 5;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25));
+}
+
+.env-wrapper.is-open .env-flap {
+    transform: rotateX(180deg);
+    z-index: 1;
+}
+
 /* ==========================================
    11. RESPONSIVE MOBILE VIEW FIXES
    ========================================== */
@@ -1582,4 +2161,34 @@ svg.lucide {
     .last-seen-pill { font-size: 8px; }
     .btn-custom { font-size: 10px; }
     .arc-item { width: 40px; height: 40px; }
+    .rec-label {
+    font-size: 6.5px;
+}
+.rec-reels-box {
+    gap: 3px;
+}
+.night-lamp-glow {
+        background:
+            radial-gradient(ellipse 92% 44% at 50% 53%,
+                rgba(255, 204, 112, 0.22) 0%,
+                rgba(255, 168, 65, 0.10) 58%,
+                rgba(12, 6, 3, 0.55) 82%,
+                rgba(4, 2, 1, 0.92) 100%);
+    }
+
+    .page-envelope-btn {
+    bottom: 10px;
+    right: 9px;
+    width: 28px;
+    height: 28px;
+    
+}
+.rec-play-circle {
+    width: 20px;
+    height: 20px;
+}
+.voice-recorder-sticker {
+    gap: 4px;
+   
+}
 }
