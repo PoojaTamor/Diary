@@ -186,53 +186,63 @@
         </div>
     </div>
     <!-- ========================================== 6. 3D NOTEBOOK WORKSPACE ========================================== -->
-    <div class="workspace-wrapper" id="workspaceWrapper">
-        <!-- <div class="top-bar" id="normalTopBar">
+<div class="workspace-wrapper" id="workspaceWrapper">
+        <!-- Background Atmosphere Canvas & Night Lamp Glow -->
+        <canvas id="atmosphereCanvas"></canvas>
+        <div class="night-lamp-glow"></div>
+
+        <div class="top-bar" id="normalTopBar">
             <input type="number" id="pageInput" placeholder="Page #" min="1">
             <button class="top-btn" onclick="goToPage()">Go</button>
-        </div> -->
-<div class="top-bar" id="normalTopBar">
-    <input type="number" id="pageInput" placeholder="Page #" min="1">
-    <button class="top-btn" onclick="goToPage()">Go</button>
-    <div class="top-bar-divider"></div>
+            <div class="top-bar-divider"></div>
 
-    <!-- Page-Flip Sound Mute/Unmute -->
-    <button class="top-icon-btn" id="flipSoundBtn" onclick="toggleFlipSound()" title="Page Flip Sound: ON">
-        <i data-lucide="volume-2"></i>
-    </button>
+            <!-- Page-Flip Sound Mute/Unmute -->
+            <button class="top-icon-btn" id="flipSoundBtn" onclick="toggleFlipSound()" title="Page Flip Sound: ON">
+                <i data-lucide="volume-2"></i>
+            </button>
 
-    <!-- Ambient Sound Dropdown List -->
-    <div class="ambient-dropdown-wrap" id="ambientDropdownWrap">
-        <button class="top-icon-btn" id="ambientMusicBtn" onclick="toggleAmbientMenu(event)" title="Choose Background Sound">
-            <i data-lucide="music"></i>
-            <span id="ambientLabel" class="ambient-label">Off</span>
-        </button>
+            <!-- Cozy Night Lamp Toggle -->
+            <button class="top-icon-btn" id="nightLampBtn" onclick="toggleNightLamp()" title="Cozy Night Lamp Mode">
+                <i data-lucide="lamp-desk"></i>
+            </button>
 
-        <div class="ambient-menu" id="ambientMenu">
-            <button type="button" class="ambient-option active" data-sound="off" onclick="selectAmbientSound('off')">
-                <i data-lucide="volume-x"></i> Off (Mute)
-            </button>
-            <button type="button" class="ambient-option" data-sound="rain" onclick="selectAmbientSound('rain')">
-                <i data-lucide="cloud-rain"></i> Rain
-            </button>
-            <button type="button" class="ambient-option" data-sound="nature" onclick="selectAmbientSound('nature')">
-                <i data-lucide="trees"></i> Nature
-            </button>
-            <button type="button" class="ambient-option" data-sound="fire" onclick="selectAmbientSound('fire')">
-                <i data-lucide="flame"></i> Fire
-            </button>
-            <button type="button" class="ambient-option" data-sound="ocean" onclick="selectAmbientSound('ocean')">
-                <i data-lucide="waves"></i> Ocean
-            </button>
-            <button type="button" class="ambient-option" data-sound="piano" onclick="selectAmbientSound('piano')">
-                <i data-lucide="music-2"></i> Piano
-            </button>
-            <button type="button" class="ambient-option" data-sound="chimes" onclick="selectAmbientSound('chimes')">
-                <i data-lucide="wind"></i> Chimes
-            </button>
+            <!-- Background Atmosphere Toggle (Off -> Stars -> Fireflies -> Rain) -->
+            <!-- <button class="top-icon-btn" id="atmosphereBtn" onclick="cycleAtmosphere()" title="Background Atmosphere">
+                <i data-lucide="sparkles"></i>
+            </button> -->
+
+            <!-- Ambient Sound Dropdown List -->
+            <div class="ambient-dropdown-wrap" id="ambientDropdownWrap">
+                <button class="top-icon-btn" id="ambientMusicBtn" onclick="toggleAmbientMenu(event)" title="Choose Background Sound">
+                    <i data-lucide="music"></i>
+                    <span id="ambientLabel" class="ambient-label">Off</span>
+                </button>
+
+                <div class="ambient-menu" id="ambientMenu">
+                    <button type="button" class="ambient-option active" data-sound="off" onclick="selectAmbientSound('off')">
+                        <i data-lucide="volume-x"></i> Off (Mute)
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="rain" onclick="selectAmbientSound('rain')">
+                        <i data-lucide="cloud-rain"></i> Rain
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="nature" onclick="selectAmbientSound('nature')">
+                        <i data-lucide="trees"></i> Nature
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="fire" onclick="selectAmbientSound('fire')">
+                        <i data-lucide="flame"></i> Fire
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="ocean" onclick="selectAmbientSound('ocean')">
+                        <i data-lucide="waves"></i> Ocean
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="piano" onclick="selectAmbientSound('piano')">
+                        <i data-lucide="music-2"></i> Piano
+                    </button>
+                    <button type="button" class="ambient-option" data-sound="chimes" onclick="selectAmbientSound('chimes')">
+                        <i data-lucide="wind"></i> Chimes
+                    </button>
+                </div>
+            </div>
         </div>
-    </div>
-</div>
 
         <div class="live-write-toolbar" id="liveWriteToolbar">
             <select id="liveFontSelect" class="toolbar-select" onchange="updateLiveOnPageStyle()">
@@ -253,31 +263,45 @@
             </select>
 
             <div style="display:flex; gap:6px; align-items:center;">
-             <label class="ink-picker-label" id="inkPickerWrapper" title="Choose Ink Color">
-    <input type="color" id="liveColorPicker" value="#222222" oninput="changeLiveInkColor(this.value)">
-</label>
-<label class="highlighter-picker-label" id="highlighterWrapper" title="Bold & Color Selected Word" onmousedown="saveCursorPosition(); event.preventDefault();" ontouchstart="saveCursorPosition();">
-    <i data-lucide="highlighter"></i>
-    <input type="color" id="liveHighlightPicker" value="#e63946" oninput="applyTextHighlight(this.value)" onchange="applyTextHighlight(this.value)">
-</label>
+                <label class="ink-picker-label" id="inkPickerWrapper" title="Choose Ink Color">
+                    <input type="color" id="liveColorPicker" value="#222222" oninput="changeLiveInkColor(this.value)">
+                </label>
+                <label class="highlighter-picker-label" id="highlighterWrapper" title="Bold & Color Selected Word" onmousedown="saveCursorPosition(); event.preventDefault();" ontouchstart="saveCursorPosition();">
+                    <i data-lucide="highlighter"></i>
+                    <input type="color" id="liveHighlightPicker" value="#e63946" oninput="applyTextHighlight(this.value)" onchange="applyTextHighlight(this.value)">
+                </label>
             </div>
 
             <label class="toolbar-btn-icon" title="Add Photos (Max 4)">
                 <i data-lucide="image-plus"></i>
-                <!-- <span>Photos</span> -->
                 <input type="file" id="livePhotoInput" accept="image/*" multiple style="display:none;" onchange="processMomentImages(event)">
             </label>
-<button type="button" class="toolbar-btn-icon" id="voiceTypeBtn" onclick="toggleVoiceTyping()" title="Speak to Type">
-    <i data-lucide="mic-off"></i>
-</button>
 
-            <button class="toolbar-btn-icon" onclick="cancelLiveWriting()">
-                <i data-lucide="x"></i>
-                <!-- <span>Cancel</span> -->
+            <button type="button" class="toolbar-btn-icon" id="voiceTypeBtn" onclick="toggleVoiceTyping()" title="Speak to Type">
+                <i data-lucide="mic-off"></i>
             </button>
 
-            <button class="top-btn" id="liveSaveBtn" onclick="saveLiveMoment()">
-           <i data-lucide="check"></i>
+            <!-- Voice Note Sticker Recorder (Max 20s) -->
+            <button type="button" class="toolbar-btn-icon" id="voiceNoteBtn" onclick="toggleVoiceNoteRecord()" title="Record Voice Note Sticker (Max 20s)">
+                <i data-lucide="cassette-tape"></i>
+            </button>
+
+            <!-- Tucked-in Secret Envelope -->
+            <button type="button" class="toolbar-btn-icon" id="secretEnvBtn" onclick="openSecretNoteEditor()" title="Add Secret Envelope Note">
+                <i data-lucide="mail"></i>
+            </button>
+
+            <!-- Pen Scribble Sound Toggle -->
+            <button type="button" class="toolbar-btn-icon active-tool" id="penSoundBtn" onclick="togglePenSound()" title="Pen Scribble Sound: ON">
+                <i data-lucide="pen-tool"></i>
+            </button>
+
+            <button class="toolbar-btn-icon" onclick="cancelLiveWriting()" title="Cancel">
+                <i data-lucide="x"></i>
+            </button>
+
+            <button class="top-btn" id="liveSaveBtn" onclick="saveLiveMoment()" title="Save Moment">
+                <i data-lucide="check"></i>
             </button>
         </div>
 
@@ -298,8 +322,8 @@
                 <i data-lucide="log-out"></i>
             </button>
             <button class="arc-item item-settings" id="arcSettingsBtn" data-label="PIN & Lock" onclick="handleArcAction('settings')" title="PIN & Auto-Lock Settings">
-    <i data-lucide="settings"></i>
-</button>
+                <i data-lucide="settings"></i>
+            </button>
 
             <button class="arc-main-btn" id="arcMainBtn" onclick="toggleArcMenu()" title="Menu">
                 <i data-lucide="plus"></i>
@@ -414,6 +438,49 @@
         </div>
     </div>
 </div>
+
+<!-- ========================================== 10. ANIMATED VINTAGE ENVELOPE MODAL ========================================== -->
+    <div class="modal-overlay env-modal-overlay" id="secretNoteModal" onclick="if(event.target === this) closeSecretNoteModal()">
+        <div class="env-scene" id="envScene">
+            <div class="env-wrapper" id="envWrapper">
+                <!-- Back of Envelope -->
+                <div class="env-back"></div>
+
+                <!-- Vintage Paper Letter (Slides smoothly up & down) -->
+                <div class="env-letter" id="envLetter">
+                    <div class="env-letter-header">
+                        <span id="secretModalHeading"><i data-lucide="feather"></i> Secret Letter</span>
+                        <span id="secretModalSub" class="env-letter-date"></span>
+                    </div>
+
+                    <!-- Edit Mode -->
+                    <div id="secretNoteEditArea" class="env-letter-body">
+                        <textarea id="secretNoteInput" class="env-textarea" placeholder="Write your secret note here..."></textarea>
+                        <div class="env-letter-actions">
+                            <button type="button" class="env-btn env-btn-clear" onclick="clearSecretNote()">Remove</button>
+                            <button type="button" class="env-btn env-btn-done" onclick="saveSecretNoteDraft()">Done & Seal</button>
+                        </div>
+                    </div>
+
+                    <!-- Read Mode -->
+                    <div id="secretNoteReadArea" class="env-letter-body" style="display:none;">
+                        <div id="secretNoteDisplay" class="env-read-text"></div>
+                        <div class="env-letter-actions" style="justify-content:center;">
+                            <button type="button" class="env-btn env-btn-done" onclick="closeSecretNoteModal()">Fold & Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Front Pocket of Envelope -->
+                <div class="env-pocket">
+                    <div class="env-wax-seal">❤</div>
+                </div>
+
+                <!-- Top Folding Flap -->
+                <div class="env-flap"></div>
+            </div>
+        </div>
+    </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
