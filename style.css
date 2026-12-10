@@ -2061,7 +2061,22 @@ svg.lucide {
     transform: rotateX(180deg);
     z-index: 1;
 }
+/* ==========================================
+   13. ZERO-LAG TYPING PERFORMANCE BOOST
+   ========================================== */
+.workspace-wrapper.writing-active .live-write-toolbar,
+.workspace-wrapper.writing-active .top-bar {
+    backdrop-filter: none !important;
+    background: rgba(34, 20, 18, 0.98) !important;
+}
 
+.workspace-wrapper.writing-active .book-content {
+    transition: none !important;
+}
+
+.live-rich-editor {
+    contain: content;
+}
 /* ==========================================
    11. RESPONSIVE MOBILE VIEW FIXES
    ========================================== */
