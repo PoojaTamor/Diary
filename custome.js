@@ -419,6 +419,7 @@ async function createNotebook() {
 
 // --- OPEN 3D WORKSPACE ---
 function openDiaryWorkspace() {
+    preloadAllDiarySounds();
     document.getElementById('libraryScreen').classList.add('hidden');
     document.getElementById('workspaceWrapper').classList.add('active');
     closeArcMenu();
@@ -830,6 +831,8 @@ document.getElementById('voiceNoteBtn')?.classList.remove('active-tool', 'listen
     document.getElementById('normalTopBar').classList.add('hidden-while-writing');
     document.getElementById('arcMenuContainer').classList.add('hidden-while-writing');
     document.getElementById('liveWriteToolbar').classList.add('active');
+    document.getElementById('workspaceWrapper').classList.add('writing-active');
+warmUpPenAudio();
 
     const container = document.getElementById('flip-container');
     const now = new Date();
@@ -1154,6 +1157,7 @@ function cancelLiveWriting() {
     momentPhotosBase64 = [];
 
     document.getElementById('liveWriteToolbar').classList.remove('active');
+    document.getElementById('workspaceWrapper').classList.remove('writing-active');
     document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
     document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
 
@@ -1367,6 +1371,7 @@ voiceNote: currentVoiceNoteBase64,
         isLiveWritingMode = false;
         momentPhotosBase64 = [];
         document.getElementById('liveWriteToolbar').classList.remove('active');
+        document.getElementById('workspaceWrapper').classList.remove('writing-active');
         document.getElementById('normalTopBar').classList.remove('hidden-while-writing');
         document.getElementById('arcMenuContainer').classList.remove('hidden-while-writing');
 
@@ -1432,6 +1437,7 @@ document.getElementById('pageInput').addEventListener('keypress', (e) => {
 // 8. PAGE-FLIP SOUND & SEAMLESS CROSSFADE AMBIENT SOUNDS
 // ============================================================
 const flipAudio = new Audio('./sound/page.mp3');
+flipAudio.preload = 'auto';
 flipAudio.volume = 0.65;
 
 const ambientSoundsMap = {
@@ -1444,10 +1450,31 @@ const ambientSoundsMap = {
     chimes: { label: 'Chimes', icon: 'wind',       src: './sound/Chimes.mp3' }
 };
 
+const preloadedAudioCache = {};
+let soundsPreloaded = false;
+
+function preloadAllDiarySounds() {
+    if (soundsPreloaded) return;
+    soundsPreloaded = true;
+    flipAudio.load();
+    Object.keys(ambientSoundsMap).forEach((key) => {
+        const src = ambientSoundsMap[key].src;
+        if (src) {
+            const audio = new Audio();
+            audio.preload = 'auto';
+            audio.src = src;
+            audio.load();
+            preloadedAudioCache[key] = audio;
+        }
+    });
+}
+
 const TARGET_AMBIENT_VOLUME = 0.4;
 let currentAmbientKey = 'off';
 let ambientPlayerA = new Audio();
 let ambientPlayerB = new Audio();
+ambientPlayerA.preload = 'auto';
+ambientPlayerB.preload = 'auto';
 let activePlayer = ambientPlayerA;
 let nextPlayer = ambientPlayerB;
 let isCrossfading = false;
@@ -1458,9 +1485,7 @@ function playPageFlipSound() {
     try {
         flipAudio.currentTime = 0;
         flipAudio.play().catch(() => {});
-    } catch (e) {
-        console.warn("Flip sound error:", e);
-    }
+    } catch (e) {}
 }
 
 function toggleFlipSound() {
@@ -1510,6 +1535,10 @@ function selectAmbientSound(key) {
     currentAmbientKey = key;
     const src = ambientSoundsMap[key].src;
 
+    // Pehle UI aur visual effect turant chalu karein
+    updateAmbientUI();
+    syncAtmosphereWithSound(key);
+
     activePlayer = ambientPlayerA;
     nextPlayer = ambientPlayerB;
 
@@ -1520,94 +1549,7 @@ function selectAmbientSound(key) {
 
     attachCrossfadeListener(activePlayer);
     activePlayer.play().catch(() => {});
-    updateAmbientUI();
-    syncAtmosphereWithSound(key);
 }
-
-function attachCrossfadeListener(player) {
-    player.ontimeupdate = () => {
-        if (currentAmbientKey === 'off' || isCrossfading) return;
-        if (!player.duration || isNaN(player.duration)) return;
-
-        const fadeSecs = Math.min(2.0, player.duration * 0.25);
-        const remaining = player.duration - player.currentTime;
-
-        if (remaining <= fadeSecs && remaining > 0) {
-            triggerSeamlessCrossfade(fadeSecs);
-        }
-    };
-}
-
-function triggerSeamlessCrossfade(fadeSecs) {
-    isCrossfading = true;
-    const outgoing = activePlayer;
-    const incoming = nextPlayer;
-
-    incoming.currentTime = 0;
-    incoming.volume = 0;
-    incoming.play().catch(() => {});
-
-    const steps = 25;
-    const stepTime = (fadeSecs * 1000) / steps;
-    let currentStep = 0;
-
-    if (crossfadeTimer) clearInterval(crossfadeTimer);
-    crossfadeTimer = setInterval(() => {
-        currentStep++;
-        const progress = Math.min(1, currentStep / steps);
-
-        outgoing.volume = Math.max(0, TARGET_AMBIENT_VOLUME * (1 - progress));
-        incoming.volume = Math.min(TARGET_AMBIENT_VOLUME, TARGET_AMBIENT_VOLUME * progress);
-
-        if (progress >= 1) {
-            clearInterval(crossfadeTimer);
-            crossfadeTimer = null;
-            outgoing.pause();
-            outgoing.currentTime = 0;
-            outgoing.ontimeupdate = null;
-
-            activePlayer = incoming;
-            nextPlayer = outgoing;
-            isCrossfading = false;
-            attachCrossfadeListener(activePlayer);
-        }
-    }, stepTime);
-}
-
-function stopAllAmbientAudio() {
-    if (crossfadeTimer) {
-        clearInterval(crossfadeTimer);
-        crossfadeTimer = null;
-    }
-    isCrossfading = false;
-
-    [ambientPlayerA, ambientPlayerB].forEach((p) => {
-        p.ontimeupdate = null;
-        p.pause();
-        p.currentTime = 0;
-    });
-
-    currentAmbientKey = 'off';
-    updateAmbientUI();
-    syncAtmosphereWithSound('off');
-}
-
-function updateAmbientUI() {
-    const btn = document.getElementById('ambientMusicBtn');
-    const info = ambientSoundsMap[currentAmbientKey] || ambientSoundsMap.off;
-
-    if (btn) {
-        btn.classList.toggle('active-sound', currentAmbientKey !== 'off');
-        btn.innerHTML = `<i data-lucide="${info.icon}"></i><span id="ambientLabel" class="ambient-label">${info.label}</span>`;
-    }
-
-    document.querySelectorAll('.ambient-option').forEach((opt) => {
-        opt.classList.toggle('active', opt.dataset.sound === currentAmbientKey);
-    });
-
-    lucide.createIcons();
-}
-
 // ============================================================
 // 9. MOOD POPUP PICKER HELPERS
 // ============================================================
@@ -1761,7 +1703,7 @@ function initAtmosphereCanvas() {
     if (atmosphereMode === 'off') return;
 
     const flowerColors = ['#ffb3c6', '#ffd166', '#ff8fab', '#cdb4db', '#bde0fe', '#fff1d0'];
-    const count = atmosphereMode === 'rain' ? 80 : (atmosphereMode === 'snow' ? 60 : (atmosphereMode === 'flowers' ? 35 : 45));
+    const count = atmosphereMode === 'rain' ? 65 : (atmosphereMode === 'snow' ? 50 : (atmosphereMode === 'flowers' ? 30 : 40));
 
     atmosParticles = Array.from({ length: count }, () => ({
         x: Math.random() * canvas.width,
@@ -1778,7 +1720,8 @@ function initAtmosphereCanvas() {
 
     function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        atmosParticles.forEach(p => {
+        for (let i = 0; i < atmosParticles.length; i++) {
+            const p = atmosParticles[i];
             if (atmosphereMode === 'rain') {
                 p.y += p.vy;
                 p.x -= 0.8;
@@ -1798,13 +1741,17 @@ function initAtmosphereCanvas() {
                 if (p.x > canvas.width) p.x = 0;
                 if (p.y < 0) p.y = canvas.height;
                 if (p.y > canvas.height) p.y = 0;
-                ctx.fillStyle = `rgba(255, 215, 95, ${p.alpha})`;
-                ctx.shadowBlur = 12;
-                ctx.shadowColor = '#ffd166';
+
+                // Fast soft outer halo (bina slow shadowBlur ke)
+                ctx.fillStyle = `rgba(255, 209, 102, ${p.alpha * 0.25})`;
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r + 0.6, 0, Math.PI * 2);
+                ctx.arc(p.x, p.y, p.r * 3, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.shadowBlur = 0;
+
+                ctx.fillStyle = `rgba(255, 225, 120, ${p.alpha})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
             } else if (atmosphereMode === 'snow') {
                 p.y += p.vy;
                 p.x += Math.sin(p.angle) * 0.5;
@@ -1836,20 +1783,28 @@ function initAtmosphereCanvas() {
                 ctx.arc(p.x, p.y, p.r * 0.85, 0, Math.PI * 2);
                 ctx.fill();
             }
-        });
+        }
         atmosAnimId = requestAnimationFrame(draw);
     }
     draw();
 }
 
 // ============================================================
-// 13. SOFT FOUNTAIN PEN / WOODEN TAP SOUND (NO HARSH STATIC)
+// 13. ZERO-LATENCY FOUNTAIN PEN SOUND
 // ============================================================
 let penAudioCtx = null;
 let lastPenSoundTime = 0;
 
+function warmUpPenAudio() {
+    try {
+        if (!penAudioCtx) penAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (penAudioCtx.state === 'suspended') penAudioCtx.resume();
+    } catch (e) {}
+}
+
 function togglePenSound() {
     isPenSoundEnabled = !isPenSoundEnabled;
+    if (isPenSoundEnabled) warmUpPenAudio();
     const btn = document.getElementById('penSoundBtn');
     if (btn) {
         btn.classList.toggle('active-tool', isPenSoundEnabled);
@@ -1859,31 +1814,30 @@ function togglePenSound() {
 
 function playPenScribbleSound() {
     if (!isPenSoundEnabled) return;
-    const now = Date.now();
-    if (now - lastPenSoundTime < 55) return;
+    const now = performance.now();
+    if (now - lastPenSoundTime < 35) return;
     lastPenSoundTime = now;
 
     try {
         if (!penAudioCtx) penAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (penAudioCtx.state === 'suspended') penAudioCtx.resume();
         const t = penAudioCtx.currentTime;
 
-        // Soft warm woody nib tap (subtle & pleasant)
         const osc = penAudioCtx.createOscillator();
         const gain = penAudioCtx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(260 + Math.random() * 65, t);
-        osc.frequency.exponentialRampToValueAtTime(95, t + 0.028);
+        osc.frequency.exponentialRampToValueAtTime(95, t + 0.025);
 
-        gain.gain.setValueAtTime(0.045, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        gain.gain.setValueAtTime(0.05, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
 
         osc.connect(gain);
         gain.connect(penAudioCtx.destination);
         osc.start(t);
-        osc.stop(t + 0.035);
+        osc.stop(t + 0.03);
     } catch (e) {}
 }
-
 // ============================================================
 // 14. ANIMATED VINTAGE ENVELOPE (SMOOTH OPEN & FOLD CLOSE)
 // ============================================================
