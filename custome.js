@@ -62,6 +62,16 @@ let isFlipSoundEnabled = true;
 let selectedMood = '😄 Happy';
 let autoLockMinutes = 2;
 let idleTimeoutId = null;
+let isNightLampOn = false;
+let atmosphereMode = 'off'; // 'off' | 'stars' | 'fireflies' | 'rain'
+let isPenSoundEnabled = true;
+let currentSecretNote = "";
+let currentVoiceNoteBase64 = "";
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecordingVoiceNote = false;
+let voiceRecordTimer = null;
+let activeStickerAudio = null;
 
 lucide.createIcons();
 renderVercelBooksShelf();
@@ -570,6 +580,24 @@ function buildPageHTML(entry, num) {
         ? `<span class="saved-mood-icon" title="${entry.mood}">${entry.mood.split(' ')[0]}</span>`
         : '';
 
+    const voiceStickerHTML = entry.voiceNote
+        ? `<button type="button" class="voice-recorder-sticker" onclick="toggleVoiceStickerPlay(event, this)" data-audio="${entry.voiceNote}">
+               <span class="rec-play-circle"><i data-lucide="play"></i></span>
+               <span class="rec-reels-box">
+                   <span class="reel-wheel"></span>
+                   <span class="reel-wheel"></span>
+               </span>
+               <span class="rec-wave-bars"><i></i><i></i><i></i><i></i></span>
+               <span class="rec-label">Voice Note</span>
+           </button>`
+        : '';
+
+    const envelopeHTML = entry.secretNote
+        ? `<button type="button" class="page-envelope-btn" onclick="openSavedSecretNote(event, ${num - 1})" title="Open Secret Note">
+               <i data-lucide="mail"></i>
+           </button>`
+        : '';
+
     if (entry.richHTML) {
         return `
             <div class="entry-date">
@@ -580,9 +608,11 @@ function buildPageHTML(entry, num) {
                 </span>
             </div>
             <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
+            ${voiceStickerHTML}
             <div class="page-scroll-body">
                 <div class="entry-rich-content" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.richHTML}</div>
             </div>
+            ${envelopeHTML}
             <span class="page-num">${num}</span>
         `;
     }
@@ -608,10 +638,12 @@ function buildPageHTML(entry, num) {
             </span>
         </div>
         <div class="entry-title" style="font-family:${fontFam}; color:${inkCol};">${entry.title}</div>
+        ${voiceStickerHTML}
         <div class="page-scroll-body">
             ${photosHTML}
             <div class="entry-text" style="font-family:${fontFam}; color:${inkCol}; font-size:${fontSize};">${entry.text}</div>
         </div>
+        ${envelopeHTML}
         <span class="page-num">${num}</span>
     `;
 }
@@ -708,13 +740,27 @@ function flipLeaf(index) {
     const isOpening = (index === currentFlipped);
 
     if (timeouts[index]) clearTimeout(timeouts[index]);
+    if (book._settleTimer) clearTimeout(book._settleTimer);
     book.style.zIndex = total + 20;
 
     if (isOpening) {
+        book.classList.remove('settled-left');
         book.style.transform = 'rotateY(-180deg)';
         currentFlipped++;
         timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
+        // Flip khatam hote hi 2D sharp mode mein settle karega
+        book._settleTimer = setTimeout(() => {
+            book.classList.add('settled-left');
+        }, 1120);
     } else {
+        // Wapas flip karne se pehle bina jhatke ke 3D position restore karega
+        if (book.classList.contains('settled-left')) {
+            book.style.transition = 'none';
+            book.classList.remove('settled-left');
+            book.style.transform = 'rotateY(-180deg)';
+            void book.offsetWidth;
+            book.style.transition = '';
+        }
         book.style.transform = 'rotateY(0deg)';
         currentFlipped--;
         timeouts[index] = setTimeout(() => { updateAllZIndexes(); }, 550);
@@ -774,6 +820,10 @@ function startLiveOnPageWriting() {
     isLiveWritingMode = true;
     momentPhotosBase64 = [];
     savedEditorRange = null;
+    currentSecretNote = "";
+currentVoiceNoteBase64 = "";
+document.getElementById('secretEnvBtn')?.classList.remove('active-tool');
+document.getElementById('voiceNoteBtn')?.classList.remove('active-tool', 'listening');
     selectedMood = '😄 Happy';
     closeAmbientMenu();
 
@@ -853,6 +903,7 @@ function startLiveOnPageWriting() {
                     editor.addEventListener('keyup', saveCursorPosition);
                     editor.addEventListener('mouseup', saveCursorPosition);
                     editor.addEventListener('input', saveCursorPosition);
+                    editor.addEventListener('input', playPenScribbleSound);
                 }
             }, 550);
         }
@@ -1225,6 +1276,19 @@ function insertInlinePhotoAtCursor(base64Src) {
 
     photoBox.appendChild(imgEl);
     photoBox.appendChild(removeBtn);
+    const filterBtn = document.createElement('button');
+filterBtn.type = 'button';
+filterBtn.className = 'inline-photo-filter-btn';
+filterBtn.title = 'Change Filter (Normal / Vintage / Sepia / B&W)';
+filterBtn.innerHTML = '✨';
+const filters = ['none', 'vintage', 'sepia', 'bw'];
+let fIdx = 0;
+filterBtn.onclick = (e) => {
+    e.stopPropagation();
+    fIdx = (fIdx + 1) % filters.length;
+    photoBox.setAttribute('data-filter', filters[fIdx]);
+};
+photoBox.appendChild(filterBtn);
     photoBox.appendChild(resizer);
 
     const sel = window.getSelection();
@@ -1271,7 +1335,7 @@ async function saveLiveMoment() {
     }
 
     const cleanClone = editorEl.cloneNode(true);
-    cleanClone.querySelectorAll('.inline-photo-remove, .inline-photo-resizer').forEach(el => el.remove());
+  cleanClone.querySelectorAll('.inline-photo-remove, .inline-photo-resizer, .inline-photo-filter-btn').forEach(el => el.remove());
     cleanClone.querySelectorAll('.inline-photo-box').forEach(box => box.removeAttribute('contenteditable'));
 
     const richHTML = cleanClone.innerHTML;
@@ -1291,6 +1355,8 @@ async function saveLiveMoment() {
             time: timeStr,
             title: title,
             mood: selectedMood,
+            secretNote: currentSecretNote,
+voiceNote: currentVoiceNoteBase64,
             richHTML: richHTML,
             text: plainText,
             fontFamily: selectedFont,
@@ -1455,6 +1521,7 @@ function selectAmbientSound(key) {
     attachCrossfadeListener(activePlayer);
     activePlayer.play().catch(() => {});
     updateAmbientUI();
+    syncAtmosphereWithSound(key);
 }
 
 function attachCrossfadeListener(player) {
@@ -1522,6 +1589,7 @@ function stopAllAmbientAudio() {
 
     currentAmbientKey = 'off';
     updateAmbientUI();
+    syncAtmosphereWithSound('off');
 }
 
 function updateAmbientUI() {
@@ -1648,4 +1716,322 @@ function startAutoLockWatcher() {
 function stopAutoLockWatcher() {
     if (idleTimeoutId) clearTimeout(idleTimeoutId);
     idleEvents.forEach(evt => window.removeEventListener(evt, resetIdleTimer));
+}
+
+
+// ============================================================
+// 11. COZY NIGHT LAMP MODE
+// ============================================================
+function toggleNightLamp() {
+    isNightLampOn = !isNightLampOn;
+    document.getElementById('workspaceWrapper').classList.toggle('night-lamp-mode', isNightLampOn);
+    const btn = document.getElementById('nightLampBtn');
+    if (btn) btn.classList.toggle('active-sound', isNightLampOn);
+}
+// ============================================================
+// 12. SOUND-SYNCED BACKGROUND ATMOSPHERE
+// ============================================================
+let atmosAnimId = null;
+let atmosParticles = [];
+
+function syncAtmosphereWithSound(soundKey) {
+    const map = {
+        off:    'off',
+        rain:   'rain',
+        nature: 'fireflies',
+        fire:   'snow',
+        ocean:  'off',
+        piano:  'flowers',
+        chimes: 'stars'
+    };
+    atmosphereMode = map[soundKey] || 'off';
+    initAtmosphereCanvas();
+}
+
+function initAtmosphereCanvas() {
+    const canvas = document.getElementById('atmosphereCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (atmosAnimId) cancelAnimationFrame(atmosAnimId);
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (atmosphereMode === 'off') return;
+
+    const flowerColors = ['#ffb3c6', '#ffd166', '#ff8fab', '#cdb4db', '#bde0fe', '#fff1d0'];
+    const count = atmosphereMode === 'rain' ? 80 : (atmosphereMode === 'snow' ? 60 : (atmosphereMode === 'flowers' ? 35 : 45));
+
+    atmosParticles = Array.from({ length: count }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2.5 + 1.2,
+        vx: (Math.random() - 0.5) * 0.7,
+        vy: atmosphereMode === 'rain' ? (Math.random() * 4 + 5) : (atmosphereMode === 'snow' || atmosphereMode === 'flowers' ? (Math.random() * 1.1 + 0.5) : (Math.random() - 0.5) * 0.5),
+        alpha: Math.random() * 0.8 + 0.2,
+        dAlpha: (Math.random() * 0.02) + 0.005,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.04,
+        color: flowerColors[Math.floor(Math.random() * flowerColors.length)]
+    }));
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        atmosParticles.forEach(p => {
+            if (atmosphereMode === 'rain') {
+                p.y += p.vy;
+                p.x -= 0.8;
+                if (p.y > canvas.height) { p.y = -12; p.x = Math.random() * canvas.width; }
+                ctx.strokeStyle = 'rgba(215, 230, 250, 0.28)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x - 2, p.y + 13);
+                ctx.stroke();
+            } else if (atmosphereMode === 'fireflies') {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha += p.dAlpha;
+                if (p.alpha > 0.95 || p.alpha < 0.1) p.dAlpha *= -1;
+                if (p.x < 0) p.x = canvas.width;
+                if (p.x > canvas.width) p.x = 0;
+                if (p.y < 0) p.y = canvas.height;
+                if (p.y > canvas.height) p.y = 0;
+                ctx.fillStyle = `rgba(255, 215, 95, ${p.alpha})`;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#ffd166';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r + 0.6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            } else if (atmosphereMode === 'snow') {
+                p.y += p.vy;
+                p.x += Math.sin(p.angle) * 0.5;
+                p.angle += 0.015;
+                if (p.y > canvas.height) { p.y = -8; p.x = Math.random() * canvas.width; }
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha * 0.75})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (atmosphereMode === 'flowers') {
+                p.y += p.vy;
+                p.x += Math.sin(p.angle) * 0.7;
+                p.angle += p.spin;
+                if (p.y > canvas.height + 10) { p.y = -10; p.x = Math.random() * canvas.width; }
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.angle);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = 0.8;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, p.r * 2.1, p.r * 1.1, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            } else if (atmosphereMode === 'stars') {
+                p.alpha += p.dAlpha;
+                if (p.alpha > 1 || p.alpha < 0.15) p.dAlpha *= -1;
+                ctx.fillStyle = `rgba(255, 244, 214, ${p.alpha})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+        atmosAnimId = requestAnimationFrame(draw);
+    }
+    draw();
+}
+
+// ============================================================
+// 13. SOFT FOUNTAIN PEN / WOODEN TAP SOUND (NO HARSH STATIC)
+// ============================================================
+let penAudioCtx = null;
+let lastPenSoundTime = 0;
+
+function togglePenSound() {
+    isPenSoundEnabled = !isPenSoundEnabled;
+    const btn = document.getElementById('penSoundBtn');
+    if (btn) {
+        btn.classList.toggle('active-tool', isPenSoundEnabled);
+        btn.title = isPenSoundEnabled ? "Pen Sound: ON" : "Pen Sound: OFF";
+    }
+}
+
+function playPenScribbleSound() {
+    if (!isPenSoundEnabled) return;
+    const now = Date.now();
+    if (now - lastPenSoundTime < 55) return;
+    lastPenSoundTime = now;
+
+    try {
+        if (!penAudioCtx) penAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const t = penAudioCtx.currentTime;
+
+        // Soft warm woody nib tap (subtle & pleasant)
+        const osc = penAudioCtx.createOscillator();
+        const gain = penAudioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(260 + Math.random() * 65, t);
+        osc.frequency.exponentialRampToValueAtTime(95, t + 0.028);
+
+        gain.gain.setValueAtTime(0.045, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+
+        osc.connect(gain);
+        gain.connect(penAudioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.035);
+    } catch (e) {}
+}
+
+// ============================================================
+// 14. ANIMATED VINTAGE ENVELOPE (SMOOTH OPEN & FOLD CLOSE)
+// ============================================================
+function openSecretNoteEditor() {
+    document.getElementById('secretModalHeading').innerHTML = `<i data-lucide="feather"></i> Secret Letter`;
+    document.getElementById('secretModalSub').innerText = "Draft";
+    document.getElementById('secretNoteEditArea').style.display = 'flex';
+    document.getElementById('secretNoteReadArea').style.display = 'none';
+    document.getElementById('secretNoteInput').value = currentSecretNote;
+    showEnvelopeAnimated();
+}
+
+function openSavedSecretNote(e, entryIndex) {
+    e.stopPropagation();
+    const entry = diaryEntries[entryIndex];
+    if (!entry || !entry.secretNote) return;
+
+    document.getElementById('secretModalHeading').innerHTML = `<i data-lucide="feather"></i> Secret Letter`;
+    document.getElementById('secretModalSub').innerText = entry.date || "";
+    document.getElementById('secretNoteEditArea').style.display = 'none';
+    document.getElementById('secretNoteReadArea').style.display = 'flex';
+    document.getElementById('secretNoteDisplay').innerText = entry.secretNote;
+    showEnvelopeAnimated();
+}
+
+function showEnvelopeAnimated() {
+    const modal = document.getElementById('secretNoteModal');
+    const wrapper = document.getElementById('envWrapper');
+    wrapper.classList.remove('is-open');
+    modal.classList.add('active');
+    lucide.createIcons();
+
+    // Pehle envelope dikhega, phir 140ms baad flap khul kar paper smoothly upar niklega
+    setTimeout(() => {
+        wrapper.classList.add('is-open');
+    }, 140);
+}
+
+function closeSecretNoteModal() {
+    const modal = document.getElementById('secretNoteModal');
+    const wrapper = document.getElementById('envWrapper');
+    // Pehle paper smoothly andar jayega aur flap band hoga
+    wrapper.classList.remove('is-open');
+    setTimeout(() => {
+        modal.classList.remove('active');
+    }, 620);
+}
+
+function saveSecretNoteDraft() {
+    currentSecretNote = document.getElementById('secretNoteInput').value.trim();
+    const btn = document.getElementById('secretEnvBtn');
+    if (btn) btn.classList.toggle('active-tool', currentSecretNote.length > 0);
+    closeSecretNoteModal();
+}
+
+function clearSecretNote() {
+    currentSecretNote = "";
+    document.getElementById('secretNoteInput').value = "";
+    document.getElementById('secretEnvBtn')?.classList.remove('active-tool');
+    closeSecretNoteModal();
+}
+
+// ============================================================
+// 15. VOICE NOTE RECORDER STICKER (RECORD & PLAY)
+// ============================================================
+async function toggleVoiceNoteRecord() {
+    const btn = document.getElementById('voiceNoteBtn');
+
+    if (isRecordingVoiceNote && mediaRecorder) {
+        mediaRecorder.stop();
+        return;
+    }
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
+
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+            clearTimeout(voiceRecordTimer);
+            isRecordingVoiceNote = false;
+            stream.getTracks().forEach(t => t.stop());
+
+            const blob = new Blob(audioChunks, { type: 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                currentVoiceNoteBase64 = reader.result;
+                if (btn) {
+                    btn.classList.remove('listening');
+                    btn.classList.add('active-tool');
+                    btn.title = "Voice Note Attached! Tap again to re-record";
+                }
+            };
+            reader.readAsDataURL(blob);
+        };
+
+        mediaRecorder.start();
+        isRecordingVoiceNote = true;
+        if (btn) {
+            btn.classList.add('listening');
+            btn.title = "Recording... Tap to stop (Max 20s)";
+        }
+
+        voiceRecordTimer = setTimeout(() => {
+            if (isRecordingVoiceNote && mediaRecorder) mediaRecorder.stop();
+        }, 20000);
+    } catch (err) {
+        alert("Mic access allow karein voice note record karne ke liye.");
+    }
+}
+
+function toggleVoiceStickerPlay(e, btnEl) {
+    e.stopPropagation();
+    const audioSrc = btnEl.getAttribute('data-audio');
+    if (!audioSrc) return;
+
+    const resetAllStickers = () => {
+        document.querySelectorAll('.voice-recorder-sticker.playing').forEach(b => {
+            b.classList.remove('playing');
+            const lbl = b.querySelector('.rec-label');
+            if (lbl) lbl.innerText = 'Voice Note';
+            const iconBox = b.querySelector('.rec-play-circle');
+            if (iconBox) iconBox.innerHTML = `<i data-lucide="play"></i>`;
+        });
+        lucide.createIcons();
+    };
+
+    if (activeStickerAudio && !activeStickerAudio.paused) {
+        const wasSame = (activeStickerAudio.src === audioSrc);
+        activeStickerAudio.pause();
+        resetAllStickers();
+        if (wasSame) return;
+    }
+
+    activeStickerAudio = new Audio(audioSrc);
+    btnEl.classList.add('playing');
+    const lbl = btnEl.querySelector('.rec-label');
+    if (lbl) lbl.innerText = 'Playing...';
+    const iconBox = btnEl.querySelector('.rec-play-circle');
+    if (iconBox) iconBox.innerHTML = `<i data-lucide="pause"></i>`;
+    lucide.createIcons();
+
+    activeStickerAudio.onended = () => {
+        resetAllStickers();
+    };
+    activeStickerAudio.play().catch(() => {});
 }
